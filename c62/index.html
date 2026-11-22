@@ -219,6 +219,7 @@
     <li><a href="#radiofm">Radio FM</a></li>
     <li><a href="#linterna">Linterna</a></li>
     <li><a href="#ajustes">Menú Settings</a></li>
+    <li><a href="#pin">Código de arranque</a></li>
     <li><a href="#guardado">Qué se guarda</a></li>
     <li><a href="#pc">Memorias en el PC</a></li>
     <li><a href="#grabar">Grabar el firmware</a> (descargas)</li>
@@ -457,7 +458,7 @@
   <div class="table-wrap"><table>
     <tr><th>Submenú</th><th>Entradas</th></tr>
     <tr><td>Display</td><td>Brightness, Timer (apagado de pantalla), Battery Icon, RX Wake (que una señal recibida encienda la pantalla)</td></tr>
-    <tr><td>Radio</td><td>Offset y Direction (desplazamiento de TX), Step (paso de frecuencia)</td></tr>
+    <tr><td>Radio</td><td>Offset y Direction (desplazamiento de TX), Step (paso de frecuencia), Boot PIN (<a href="#pin">código de arranque</a>)</td></tr>
     <tr><td>M17</td><td>Callsign, Meta Txt, CAN, CAN RX Check</td></tr>
     <tr><td>DMR</td><td>Datos de transmisión DMR (sólo si el firmware la lleva; ver <a href="#dmr">DMR</a>)</td></tr>
     <tr><td>TETRA</td><td>Roaming, AFC, Late calls, Encrypted, Tones (ver <a href="#tetra">TETRA</a>)</td></tr>
@@ -468,17 +469,37 @@
   <p>En las listas, <kbd>▲</kbd> <kbd>▼</kbd> eligen, <kbd>ENTER</kbd> edita o cambia el valor y <kbd>ESC</kbd> vuelve.</p>
 </section>
 
+<section id="pin">
+  <h2>17. Código de arranque (Boot PIN)</h2>
+  <p>Un código de 4 cifras que la radio pide cada vez que se enciende. Mientras no se introduce, la radio no recibe ni transmite y no se abre ninguna otra pantalla ni el menú de macros.</p>
+  <h3>Ponerlo, cambiarlo o quitarlo (Settings &gt; Radio &gt; Boot PIN)</h3>
+  <div class="table-wrap"><table>
+    <tr><th>Tecla</th><th>Acción</th></tr>
+    <tr><td><kbd>ENTER</kbd></td><td>Empezar a editar (el valor pasa a <code>____</code>)</td></tr>
+    <tr><td><kbd>0</kbd>–<kbd>9</kbd></td><td>Teclear las 4 cifras</td></tr>
+    <tr><td><kbd>▲</kbd> <kbd>▼</kbd></td><td>Borrar la última cifra</td></tr>
+    <tr><td><kbd>ENTER</kbd> con 4 cifras</td><td>Poner ese código (el valor pasa a <code>On</code>)</td></tr>
+    <tr><td><kbd>ENTER</kbd> sin cifras</td><td>Quitar el código (<code>Off</code>)</td></tr>
+    <tr><td><kbd>ESC</kbd></td><td>Salir sin cambiar nada</td></tr>
+  </table></div>
+  <h3>Al encender</h3>
+  <p>Aparecen cuatro casillas que se rellenan al teclear. Al poner la cuarta cifra se comprueba: si es correcto, la radio arranca; si no, se vacían y aparece <code>Wrong code</code>. Tras tres códigos erróneos seguidos hay que esperar 30 s (<code>Wait 25 s</code>). <kbd>▲</kbd> <kbd>▼</kbd> borran la última cifra y <kbd>ESC</kbd> las borra todas.</p>
+  <div class="warn"><p><b>Si olvidas el código:</b> con la radio en modo de grabación, borra la zona de ajustes. Vuelven a sus valores por defecto los ajustes, el VFO, los ajustes DMR, la corrección AFC y el código; <b>las memorias se conservan</b>.</p></div>
+  <pre>cskburn -s /dev/ttyUSB0 -C 6 -b 115200 -v --erase 0x2b0000:0x4000</pre>
+  <p>Es una protección contra el uso casual: con el cable de programación se puede quitar, como se ve arriba.</p>
+</section>
+
 <section id="guardado">
-  <h2>17. Qué se guarda al apagar</h2>
+  <h2>18. Qué se guarda al apagar</h2>
   <p>Los ajustes y el VFO se guardan 5 s después del último cambio y al apagar con el mando; también sobreviven a quitar la batería.</p>
   <div class="table-wrap"><table>
     <tr><th>Se guarda</th><th>No se guarda (vuelve a su valor al encender)</th></tr>
-    <tr><td>Ajustes de Settings, VFO, memorias, ajustes DMR, roaming, AFC y su corrección aprendida</td><td>Grupos TETRA seleccionados y excluidos, Late calls (Off), Encrypted (Mute), Tones (On), emisora de la radio FM, mensajes y estaciones recibidos</td></tr>
+    <tr><td>Ajustes de Settings, VFO, memorias, ajustes DMR, roaming, AFC y su corrección aprendida, código de arranque</td><td>Grupos TETRA seleccionados y excluidos, Late calls (Off), Encrypted (Mute), Tones (On), emisora de la radio FM, mensajes y estaciones recibidos</td></tr>
   </table></div>
 </section>
 
 <section id="pc">
-  <h2>18. Editar las memorias en el PC</h2>
+  <h2>19. Editar las memorias en el PC</h2>
   <p><code>scripts/c62_memories.py</code> lee la tabla de memorias con <code>cskburn</code>, la muestra por páginas como la radio y la vuelve a escribir. Sólo toca la tabla de memorias, nunca la calibración.</p>
   <pre>python3 OpenRTX/scripts/c62_memories.py</pre>
   <ol>
@@ -491,7 +512,7 @@
 </section>
 
 <section id="grabar">
-  <h2>19. Grabar el firmware</h2>
+  <h2>20. Grabar el firmware</h2>
   <p>Con <a href="https://github.com/LISTENAI/cskburn/releases">cskburn</a> y el cable de programación tipo Kenwood. <b>Modo de grabación:</b> radio apagada, mantener la tecla lateral inferior, encender y soltar; la pantalla queda negra. No pulses el PTT mientras se graba. Hay que entrar en modo de grabación antes de cada orden.</p>
   <div class="warn"><p>Antes de nada, haz una copia de la flash de tu radio: es única para cada unidad.</p></div>
   <h3>Descargas</h3>
