@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Manual C62 OpenRTX</title>
-<meta name="description" content="Manual de uso del firmware OpenRTX para la Retevis C62: teclas, modos, memorias, TETRA, DMR, NXDN, ACARS, AIS y ajustes.">
+<meta name="description" content="Manual de uso del firmware OpenRTX para la Retevis C62: teclas, modos, memorias, TETRA, DMR, NXDN, ACARS, AIS, ajustes, y la herramienta web para memorias, copia de seguridad y firmware.">
 <style>
   :root {
     --bg: #f7f8fa;
@@ -191,12 +191,26 @@
     .layout { display: block; }
     section { break-inside: avoid-page; border: none; padding: 0; }
   }
+
+  .cta {
+    display: inline-block;
+    margin: 6px 0 10px;
+    padding: 10px 16px;
+    border-radius: 8px;
+    background: var(--accent);
+    color: #fff;
+    font-weight: 600;
+    text-decoration: none;
+  }
+  .cta:hover { filter: brightness(1.08); }
+  .new { color: var(--accent); font-size: 0.8rem; font-weight: 600;
+         vertical-align: middle; margin-left: 6px; }
 </style>
 </head>
 <body>
 <header class="top">
   <h1>Retevis C62 con OpenRTX — manual de uso</h1>
-  <p>Teclas, modos, memorias y ajustes del firmware de la rama <code>c62/dmr</code>, 22 de noviembre de 2026.</p>
+  <p>Teclas, modos, memorias y ajustes del firmware de la rama <code>c62/dmr</code>, 6 de diciembre de 2026. Lo nuevo desde la versión anterior del manual va marcado <span class="new">NUEVO</span>.</p>
 </header>
 
 <div class="layout">
@@ -210,7 +224,7 @@
     <li><a href="#memorias">Memorias</a></li>
     <li><a href="#tetra">TETRA</a></li>
     <li><a href="#dmr">DMR</a></li>
-    <li><a href="#nxdn">NXDN</a></li>
+    <li><a href="#nxdn">NXDN y NEXEDGE</a></li>
     <li><a href="#am">AM (banda aérea)</a></li>
     <li><a href="#acars">ACARS</a></li>
     <li><a href="#ais">AIS</a></li>
@@ -218,11 +232,13 @@
     <li><a href="#espectro">Espectro</a></li>
     <li><a href="#radiofm">Radio FM</a></li>
     <li><a href="#linterna">Linterna</a></li>
+    <li><a href="#temas">Temas de pantalla</a></li>
     <li><a href="#ajustes">Menú Settings</a></li>
     <li><a href="#pin">Código de arranque</a></li>
     <li><a href="#guardado">Qué se guarda</a></li>
-    <li><a href="#pc">Memorias en el PC</a></li>
-    <li><a href="#grabar">Grabar el firmware</a> (descargas)</li>
+    <li><a href="#web">Herramienta web</a></li>
+    <li><a href="#cskburn">Con cskburn</a></li>
+    <li><a href="#firmware">De dónde sale el firmware</a></li>
   </ol>
 </nav>
 
@@ -233,7 +249,7 @@
   <div class="table-wrap"><table>
     <tr><th>Tecla</th><th>Nombre en el manual</th><th>Uso general</th></tr>
     <tr><td>Tecla verde</td><td><kbd>ENTER</kbd></td><td>Abrir el menú, confirmar, elegir</td></tr>
-    <tr><td>Tecla roja</td><td><kbd>ESC</kbd></td><td>Volver, cancelar; en el VFO, pasar a memorias y viceversa</td></tr>
+    <tr><td>Tecla roja</td><td><kbd>ESC</kbd></td><td>Volver, cancelar; en el VFO, pasar a memorias y viceversa; en TETRA, cortar la llamada que suena</td></tr>
     <tr><td>Botón redondo, arriba / abajo</td><td><kbd>▲</kbd> <kbd>▼</kbd></td><td>Cambiar frecuencia, recorrer listas</td></tr>
     <tr><td>P1</td><td><kbd>P1</kbd></td><td>Lista de memorias</td></tr>
     <tr><td>P2</td><td><kbd>P2</kbd></td><td>Guardar el VFO en memoria; en una memoria, pasarla al VFO</td></tr>
@@ -246,12 +262,12 @@
 
 <section id="vfo">
   <h2>2. Pantalla principal: VFO y memoria</h2>
-  <p>La radio trabaja en <b>VFO</b> (frecuencia libre) o en <b>memoria</b>. La línea de información empieza por <code>VFO</code> o por el número de memoria (<code>M001</code>, en amarillo). La barra superior muestra el modo, el estado del receptor (<code>SYNC</code>, <code>LOCK</code>, <code>RX</code>, <code>TX</code>…), la potencia o <code>RX only</code> y la batería.</p>
+  <p>La radio trabaja en <b>VFO</b> (frecuencia libre) o en <b>memoria</b>. La línea de información empieza por <code>VFO</code> o por el número de memoria (<code>M001</code>, en amarillo; <code>P2 M013</code> dentro de un banco). La barra superior muestra el modo, el estado del receptor (<code>SYNC</code>, <code>LOCK</code>, <code>RX</code>, <code>TX</code>…), la potencia o <code>RX only</code> y la batería.</p>
   <div class="table-wrap"><table>
     <tr><th>Tecla</th><th>En el VFO</th><th>En una memoria</th></tr>
     <tr><td><kbd>0</kbd>–<kbd>9</kbd></td><td>Teclear la frecuencia: RX, <kbd>ENTER</kbd>, luego TX, <kbd>ENTER</kbd>; <kbd>ESC</kbd> cancela</td><td>Abrir las páginas del modo (las que abre <kbd>*</kbd>); <kbd>0</kbd> vuelve a la principal</td></tr>
-    <tr><td><kbd>▲</kbd> <kbd>▼</kbd></td><td>Subir / bajar la frecuencia un paso</td><td>Memoria siguiente / anterior (salta los huecos)</td></tr>
-    <tr><td><kbd>ENTER</kbd></td><td colspan="2">Menú principal (Banks, Channels, Contacts, Settings, Info, About)</td></tr>
+    <tr><td><kbd>▲</kbd> <kbd>▼</kbd></td><td>Subir / bajar la frecuencia un paso</td><td>Memoria siguiente / anterior (salta los huecos; dentro de un banco, sólo las suyas)</td></tr>
+    <tr><td><kbd>ENTER</kbd></td><td colspan="2">Menú principal (Banks, Channels, Contacts, Messages, Settings, Info, About)</td></tr>
     <tr><td><kbd>ESC</kbd></td><td>Pasar a memorias (la última usada)</td><td>Volver al VFO</td></tr>
     <tr><td><kbd>P1</kbd></td><td colspan="2">Lista de memorias (ver <a href="#memorias">Memorias</a>)</td></tr>
     <tr><td><kbd>P2</kbd></td><td>Guardar el VFO en una memoria</td><td>Pasar la memoria al VFO</td></tr>
@@ -265,9 +281,9 @@
   <p>Manteniendo <kbd>MONI</kbd> aparece el menú de macros con el valor actual de cada tecla. Con <b>Settings &gt; Accessibility &gt; Macro Latch</b> activo (por defecto), una pulsación larga de <kbd>MONI</kbd> deja el menú fijo sin tener que mantenerla, y otra lo quita.</p>
   <div class="table-wrap"><table>
     <tr><th>Tecla</th><th>Función</th></tr>
-    <tr><td><kbd>1</kbd></td><td>FM: modo del subtono CTCSS, por turnos: apagado, sólo RX, sólo TX, TX y RX</td></tr>
-    <tr><td><kbd>2</kbd> / <kbd>3</kbd></td><td>FM: subtono CTCSS anterior / siguiente</td></tr>
-    <tr><td><kbd>4</kbd></td><td>FM: ancho de banda 12,5 / 25 kHz</td></tr>
+    <tr><td><kbd>1</kbd></td><td>FM: modo del subtono CTCSS, por turnos: apagado, sólo RX, sólo TX, TX y RX. TETRA: roaming on/off</td></tr>
+    <tr><td><kbd>2</kbd> / <kbd>3</kbd></td><td>FM: subtono CTCSS anterior / siguiente. TETRA: <kbd>2</kbd> tonos, <kbd>3</kbd> Late calls</td></tr>
+    <tr><td><kbd>4</kbd></td><td>FM: ancho de banda 12,5 / 25 kHz. TETRA: Encrypted (Mute / Play)</td></tr>
     <tr><td><kbd>5</kbd></td><td>Cambiar de modo: FM, M17, TETRA, DMR, NXDN, AM, ACARS, AIS</td></tr>
     <tr><td><kbd>6</kbd></td><td>Potencia: 1 W, 2,5 W, 5 W</td></tr>
     <tr><td><kbd>7</kbd> / <kbd>8</kbd></td><td>Paso de frecuencia menor / mayor</td></tr>
@@ -276,7 +292,9 @@
     <tr><td><kbd>0</kbd></td><td>Espectro alrededor de la frecuencia (sólo en el VFO)</td></tr>
     <tr><td><kbd>#</kbd></td><td>Radio FM comercial</td></tr>
     <tr><td><kbd>*</kbd></td><td>Linterna</td></tr>
+    <tr><td><kbd>ENTER</kbd> <span class="new">NUEVO</span></td><td>Tema de pantalla siguiente (ver <a href="#temas">Temas</a>)</td></tr>
   </table></div>
+  <p>En TETRA, las opciones de <kbd>1</kbd>–<kbd>4</kbd> salen en blanco si están activas y en gris si no.</p>
 </section>
 
 <section id="modos">
@@ -284,16 +302,16 @@
   <p><kbd>MONI</kbd> + <kbd>5</kbd> los recorre en este orden. Los marcados como recepción no transmiten: el PTT no hace nada.</p>
   <div class="modes">
     <div class="mode"><b>FM</b><span>Voz analógica, con CTCSS. Transmite.</span></div>
-    <div class="mode"><b>M17</b><span>Voz digital M17. Transmite.</span></div>
-    <div class="mode"><b>TETRA</b><span>Recepción de celdas TETRA (TMO): llamadas en claro, SDS, grupos, roaming.</span></div>
+    <div class="mode"><b>M17</b><span>Voz digital M17 y mensajes cortos. Transmite.</span></div>
+    <div class="mode"><b>TETRA</b><span>Celdas TETRA (TMO) y modo directo (DMO): llamadas en claro, SDS, grupos, roaming.</span></div>
     <div class="mode"><b>DMR</b><span>Recepción DMR; transmisión simplex si el firmware lleva el codificador.</span></div>
-    <div class="mode"><b>NXDN</b><span>Recepción NXDN48.</span></div>
+    <div class="mode"><b>NXDN</b><span>Recepción NXDN48, con seguimiento de llamadas NEXEDGE.</span></div>
     <div class="mode"><b>AM</b><span>Recepción AM, banda aérea.</span></div>
     <div class="mode"><b>ACARS</b><span>Mensajes de datos de aviación.</span></div>
     <div class="mode"><b>AIS</b><span>Posiciones de barcos.</span></div>
   </div>
-  <p>La radio recibe de 18 a 660 MHz, con mejor sensibilidad en 136–174 y 400–480 MHz, y sólo transmite en esas dos bandas.</p>
-  <div class="note"><p>La voz DMR y NXDN y la transmisión DMR sólo están si el firmware se compiló con mbelib y OpenDMR (códec AMBE+2, con patentes en algunos países). Sin ellos esos modos muestran las llamadas pero no se oyen.</p></div>
+  <p>La radio recibe de 18 a 660 MHz, con mejor sensibilidad en 136–174 y 400–480 MHz, y sólo transmite en esas dos bandas. <b>Settings &gt; Radio &gt; TX inhibit</b> impide transmitir en cualquier modo.</p>
+  <div class="note"><p>La voz DMR y NXDN y la transmisión DMR sólo están si el firmware se compiló con mbelib (o mbelib-neo) y OpenDMR (códec AMBE+2, con patentes en algunos países). Sin ellos esos modos muestran las llamadas pero no se oyen. Con <b>mbelib-neo</b> <span class="new">NUEVO</span> la voz DMR se descodifica con decisión blanda: con señal débil se entiende mejor.</p></div>
 </section>
 
 <section id="memorias">
@@ -313,48 +331,67 @@
   <h3>Lista de memorias (<kbd>P1</kbd>)</h3>
   <p>Se abre con la memoria en uso marcada. <kbd>▲</kbd> <kbd>▼</kbd> recorren las memorias saltando los huecos, <kbd>0</kbd>–<kbd>9</kbd> van a la primera memoria de esa página, <kbd>ENTER</kbd> la carga y <kbd>ESC</kbd> o <kbd>P1</kbd> vuelven.</p>
 
+  <h3>Bancos (Menú &gt; Banks)</h3>
+  <p>Lista <b>All channels</b> y las páginas 0 a 9 como bancos, con las memorias de cada una (<code>Page 2 (4)</code>). <kbd>ENTER</kbd> en una página carga su primera memoria, y desde ahí <kbd>▲</kbd> <kbd>▼</kbd> sólo recorren las de esa página. <b>All channels</b>, o cargar una memoria de otra página con <kbd>P1</kbd>, sale del banco.</p>
+
   <h3>En una memoria</h3>
-  <p><kbd>P2</kbd> pasa la memoria al VFO para sintonizar desde ahí. Los números abren directamente las páginas del modo: en TETRA <kbd>1</kbd>–<kbd>9</kbd>, en ACARS <kbd>1</kbd> los mensajes, en AIS y DMR <kbd>1</kbd> las estaciones y <kbd>2</kbd> el radar; <kbd>0</kbd> vuelve a la pantalla principal.</p>
+  <p><kbd>P2</kbd> pasa la memoria al VFO para sintonizar desde ahí. Los números abren directamente las páginas del modo: en TETRA <kbd>1</kbd>–<kbd>9</kbd>, en ACARS <kbd>1</kbd> los mensajes, en AIS <kbd>1</kbd> las estaciones y <kbd>2</kbd> el radar, en DMR <kbd>1</kbd>–<kbd>3</kbd> sus páginas y <kbd>4</kbd> el radar; <kbd>0</kbd> vuelve a la pantalla principal.</p>
+  <p>Las memorias y los ajustes también se editan desde el ordenador con la <a href="#web">herramienta web</a>.</p>
 </section>
 
 <section id="tetra">
   <h2>6. TETRA</h2>
-  <p>Recepción del enlace descendente de una celda (TMO). Sintoniza la portadora principal de la celda. El LED verde se enciende mientras la radio está sincronizada.</p>
+  <p>Recepción del enlace descendente de una celda (TMO), o de un canal en modo directo (DMO). Sintoniza la portadora principal de la celda. El LED verde se enciende mientras la radio está sincronizada.</p>
 
   <h3>Pantalla principal</h3>
   <div class="table-wrap"><table>
     <tr><th>Estado</th><th>Qué muestra</th></tr>
     <tr><td>Sin señal</td><td><code>T searching</code> (o <code>T roaming</code> si el roaming está buscando celda)</td></tr>
     <tr><td>En una celda</td><td><code>T &lt;MCC&gt;-&lt;MNC&gt; LA &lt;n&gt;</code>; en la línea 1 el último SDS o las cifras del demodulador</td></tr>
+    <tr><td>Modo directo <span class="new">NUEVO</span></td><td><code>T DMO direct</code>, o <code>Repeater &lt;n&gt;</code> / <code>Gateway &lt;n&gt;</code> si llega por un repetidor o pasarela</td></tr>
     <tr><td>Llamada</td><td>Quién habla, grupo (<code>G</code>) o individual llamado, celda y estado: <code>Voice</code>, <code>Idle</code>, <code>Encrypted</code>, <code>Encrypted?</code>, <code>Filtered</code></td></tr>
   </table></div>
   <p>Cifras del demodulador, por ejemplo <code>e11% -234Hz o0 r1</code>: error de fase (10–20 % es señal limpia; por encima de ~45 % no descodifica), desviación de portadora, bloques perdidos (<code>o</code>, debe quedarse en 0) y reinicios (<code>r</code>).</p>
-  <p>Insignias de la barra superior: <code>SYNC</code> / <code>NO SYNC</code>, <code>UL</code> escuchando el uplink, <code>F</code> grupos seleccionados, <code>X</code> grupos excluidos y <code>R</code> roaming (verde con borde: activo; naranja relleno: buscando celda). La hora que emite la red aparece en la barra superior en lugar de <code>RX only</code>.</p>
+  <p>Insignias de la barra superior: <code>SYNC</code> / <code>NO SYNC</code>, <code>UL</code> escuchando el uplink, <code>F</code> grupos seleccionados, <code>X</code> grupos excluidos o filtro de grupos activo y <code>R</code> roaming (verde con borde: activo; naranja relleno: buscando celda). La hora que emite la red aparece en la barra superior en lugar de <code>RX only</code>.</p>
   <p>Una llamada en claro que se establece en otra portadora de la celda se sigue automáticamente y se vuelve a la principal al terminar.</p>
+
+  <h3>Novedades <span class="new">NUEVO</span></h3>
+  <ul>
+    <li><b>Modo directo (DMO):</b> la radio reconoce sola si la frecuencia es una celda o un canal directo, y cambia en unos 2 s si el canal cambia.</li>
+    <li><b>Tecla roja</b> mientras suena una llamada: la corta al momento y la mantiene en silencio mientras dure. Si no suena nada, la tecla hace lo de siempre.</li>
+    <li><b>Portadora principal:</b> si sintonizas una portadora secundaria de una celda, la radio pasa sola a la principal, donde se establecen las llamadas. Si allí no se sincroniza en 5 s, vuelve.</li>
+    <li><b>Prioridad:</b> tras una llamada de un grupo con prioridad, durante 10 s no se sigue a otra portadora una llamada de menor prioridad: así no se pierde la siguiente pasada del grupo prioritario.</li>
+    <li><b>Mensajes:</b> un SDS nuevo enciende la pantalla (salvo con RX Wake apagado). Los textos de algunos sistemas de despacho, que llegan con 6 bytes de cabecera, se muestran limpios.</li>
+    <li><b>Receptor bloqueado:</b> si la señal de entrada se queda plana 2 s, o pasan 60 s sin descodificar nada con señal fuerte, el receptor se reinicia solo.</li>
+  </ul>
 
   <h3>Páginas (<kbd>*</kbd> las recorre; un número va directo; <kbd>0</kbd> vuelve)</h3>
   <div class="table-wrap"><table>
     <tr><th>Página</th><th>Contenido</th><th>Teclas</th></tr>
-    <tr><td>1 Diagnóstico</td><td>Sincronismo, error de fase, AFC, celda, última llamada y tráfico, qué no se reprodujo y por qué</td><td>—</td></tr>
+    <tr><td>1 Celda</td><td>Red, color, área, frecuencias, servicios, carga, hora de red</td><td><kbd>ENTER</kbd> escuchar el uplink / volver</td></tr>
     <tr><td>2 SDS</td><td>Últimos 10 mensajes cortos: texto, estados, posiciones LIP</td><td><kbd>▲</kbd> <kbd>▼</kbd> recorrer</td></tr>
-    <tr><td>3 Grupos</td><td>Grupos oídos, llamadas, emisores</td><td><kbd>ENTER</kbd> seleccionar (hasta 8, en verde); <kbd>#</kbd> excluir (hasta 8, <code>X</code> en gris)</td></tr>
+    <tr><td>3 Grupos</td><td>Grupos oídos, llamadas, emisores; la prioridad tras la <code>G</code> (<code>G1 100123</code>)</td><td><kbd>ENTER</kbd> seleccionar (hasta 8, en verde); <kbd>#</kbd> excluir (hasta 8, <code>X</code> en gris)</td></tr>
     <tr><td>4 Radios</td><td>Radios oídos, último grupo, actividad y posición</td><td><kbd>▲</kbd> <kbd>▼</kbd></td></tr>
     <tr><td>5 Llamadas</td><td>Llamadas oídas: destino, quién habla, duración, cifrado</td><td><kbd>#</kbd> activar / desactivar <b>Late calls</b></td></tr>
-    <tr><td>6 Celda</td><td>Red, color, área, frecuencias, servicios, carga, hora de red</td><td><kbd>ENTER</kbd> escuchar el uplink / volver</td></tr>
+    <tr><td>6 Diagnóstico</td><td>Sincronismo, error de fase, AFC, celda, última llamada y tráfico, qué no se reprodujo y por qué</td><td>—</td></tr>
     <tr><td>7 Vecinas</td><td>Celdas vecinas anunciadas, o el resultado del escaneo</td><td><kbd>#</kbd> escanear (al soltar); <kbd>#</kbd> mantenida roaming on/off; <kbd>ENTER</kbd> sintonizar la elegida; <kbd>ESC</kbd> parar</td></tr>
     <tr><td>8 Símbolos</td><td>Constelación e histograma del discriminador</td><td>—</td></tr>
     <tr><td>9 Mapa</td><td>Radios con posición sobre el radar del QTH</td><td><kbd>▲</kbd> <kbd>▼</kbd> elegir; <kbd>#</kbd> alcance</td></tr>
   </table></div>
+  <div class="note"><p>El orden de las páginas ha cambiado: la de celda es ahora la 1 y la de diagnóstico la 6.</p></div>
 
-  <h3>Grupos: seleccionar y excluir</h3>
-  <p>Con grupos <b>seleccionados</b> sólo suenan las llamadas en claro de esos grupos. Un grupo <b>excluido</b> nunca suena ni se sigue a otra portadora, aunque sus llamadas se muestran (<code>Filtered</code>). Seleccionar un grupo lo quita de los excluidos y viceversa. Pulsar otra vez la misma tecla lo deshace.</p>
+  <h3>Grupos: seleccionar, excluir, filtrar y ordenar</h3>
+  <p>Con grupos <b>seleccionados</b> sólo suenan las llamadas en claro de esos grupos. Un grupo <b>excluido</b> nunca suena ni se sigue a otra portadora, aunque sus llamadas se muestran (<code>Filtered</code>). Seleccionar un grupo lo quita de los excluidos y viceversa. Pulsar otra vez la misma tecla lo deshace. La selección y la exclusión se pierden al apagar.</p>
+  <p><b>Group filter</b> (Settings &gt; TETRA) deja fuera todos los grupos que empiezan por un prefijo: <code>10</code> filtra el 10, del 100 al 109, del 1000 al 1099… Hasta 6 prefijos separados por espacios (<kbd>*</kbd> pone el espacio), por ejemplo <code>10 560</code>. Un grupo seleccionado suena aunque un prefijo lo filtre.</p>
+  <p><b>Group priority</b> decide cuál de dos llamadas en claro simultáneas suena: la del grupo cuyo prefijo va antes. Con <code>100 101</code>, primero los 100xyz, luego los 101xyz y después el resto. Una llamada de más prioridad se impone al momento, en otro timeslot o en otra portadora. Filtro y prioridad se guardan al apagar.</p>
 
   <h3>Roaming</h3>
-  <p>Para moverse entre celdas de una misma red. Con el roaming activo, la radio guarda la celda y sus vecinas de la misma red (MCC-MNC) como tabla. Si se pierde el sincronismo durante 3 s, escanea la tabla y sintoniza la celda más fuerte de esa red; el VFO la sigue. Si no encuentra ninguna, lo reintenta cada 10 s. La tabla sólo se sustituye cuando se recibe bien una celda nueva de la red y anuncia sus vecinas. Nunca sintoniza celdas de otra red.</p>
-  <p>Se activa en <b>Settings &gt; TETRA &gt; Roaming</b> o manteniendo <kbd>#</kbd> en la página 7, y se guarda al apagar.</p>
+  <p>Para moverse entre celdas de una misma red. Con el roaming activo, la radio guarda la celda y sus vecinas de la misma red (MCC-MNC) como tabla. Si se pierde el sincronismo durante 3 s, escanea la tabla y sintoniza la celda más fuerte de esa red; el VFO la sigue. Si no encuentra ninguna, lo reintenta cada 10 s. Nunca sintoniza celdas de otra red.</p>
+  <p><b>Cambio anticipado</b> <span class="new">NUEVO</span>: con la celda todavía recibida, si su señal baja de -88 dBm de media o deja de descodificar, la radio mide las vecinas (5 ms cada una) y pasa a una que esté 6 dB por encima en dos comprobaciones seguidas, o en una sola si la celda baja de -91 dBm. Durante una llamada sólo lo hace en ese último caso. Así cambia de celda antes de perderla.</p>
+  <p>Se activa en <b>Settings &gt; TETRA &gt; Roaming</b>, con <kbd>MONI</kbd> + <kbd>1</kbd> o manteniendo <kbd>#</kbd> en la página 7, y se guarda al apagar.</p>
 
   <h3>Uplink</h3>
-  <p>En la página 6, <kbd>ENTER</kbd> pasa a escuchar lo que los terminales transmiten a la celda: establecimientos, peticiones para hablar, SDS y voz en claro. La barra superior muestra <code>UL</code>. Otra pulsación vuelve al enlace descendente.</p>
+  <p>En la página 1, <kbd>ENTER</kbd> pasa a escuchar lo que los terminales transmiten a la celda: establecimientos, peticiones para hablar, SDS y voz en claro. La barra superior muestra <code>UL</code>. Otra pulsación vuelve al enlace descendente. <b>UL demod</b> elige el demodulador del uplink (<code>Burst</code>, por defecto, o <code>Track</code>).</p>
 
   <h3>Opciones (Settings &gt; TETRA)</h3>
   <div class="table-wrap"><table>
@@ -363,7 +400,11 @@
     <tr><td>AFC</td><td>Corrección automática de frecuencia: ajusta la sintonía fina hasta centrar la portadora; converge en unos 20 s</td><td>Se guarda (On)</td></tr>
     <tr><td>Late calls</td><td>Reproduce también llamadas cuyo establecimiento no se oyó, si su voz pasa el CRC</td><td>Off</td></tr>
     <tr><td>Encrypted</td><td><code>Mute</code> / <code>Play</code>: reproducir también las cifradas y las de cifrado desconocido</td><td>Mute</td></tr>
-    <tr><td>Tones</td><td>Tonos de establecimiento, prioridad, fin de llamada y cambio de celda</td><td>On</td></tr>
+    <tr><td>Tones</td><td>Tonos de establecimiento, prioridad, fin de llamada y cambio de celda</td><td>Se guarda</td></tr>
+    <tr><td>LIP requests</td><td><code>Show</code> / <code>Hide</code>: ocultar los mensajes LIP sin posición (peticiones de un despachador)</td><td>Se guarda</td></tr>
+    <tr><td>Group filter</td><td>Prefijos de grupos que no suenan (arriba)</td><td>Se guarda</td></tr>
+    <tr><td>Group priority</td><td>Prefijos por orden de prioridad (arriba)</td><td>Se guarda</td></tr>
+    <tr><td>UL demod</td><td>Demodulador del uplink: Burst o Track</td><td>Se guarda</td></tr>
   </table></div>
   <div class="warn"><p>Una llamada sólo se da por <b>en claro</b> si se oyó su establecimiento (D-SETUP o D-CONNECT) sin cifrado. Con <b>Late calls</b> o <b>Encrypted = Play</b>, una llamada cifrada extremo a extremo cuyo establecimiento se perdió sonará como ruido.</p></div>
   <p><b>Tonos:</b> suenan sólo para llamadas que se van a reproducir (de voz, en claro o con Encrypted = Play, y que pasan la selección y exclusión de grupos). El de prioridad sustituye al de establecimiento en llamadas de prioridad 12–15 (preferentes y de emergencia).</p>
@@ -378,7 +419,14 @@
     <tr><td>Enganchado</td><td><code>LOCK</code>, tipo (<code>RPT</code> repetidor, <code>MS</code>, <code>DM</code> directo) y código de color</td></tr>
     <tr><td>Llamada</td><td>Alias o ID de quien habla, TG o ID llamado, slot, <code>Voice</code> / <code>Encrypted</code></td></tr>
   </table></div>
-  <p><b>Posiciones:</b> se descodifican los informes LRRP y el GPS en la voz. <kbd>*</kbd> abre la página de estaciones (alias, locator, coordenadas, distancia y rumbo desde el QTH); <kbd>▲</kbd> <kbd>▼</kbd> las recorren y <kbd>ENTER</kbd> las muestra en el <a href="#radar">radar</a>.</p>
+  <h3>Páginas (<kbd>*</kbd> las recorre; en una memoria, <kbd>1</kbd>–<kbd>4</kbd>)</h3>
+  <div class="table-wrap"><table>
+    <tr><th>Página</th><th>Contenido</th></tr>
+    <tr><td>1 Recepción <span class="new">NUEVO</span></td><td>Tipo de red (<code>Repeater, Tier II</code>, <code>Tier III</code>, <code>Capacity Plus</code>, <code>Connect Plus</code>, <code>Hytera</code>, directo, simplex) y color; para cada slot, actividad, TG o ID, marcas de la llamada (<code>emg</code>, <code>enc</code>, <code>bcast</code>, prioridad), quién habla y su alias; desviación y error de frecuencia en Hz, tramas buenas y último CSBK</td></tr>
+    <tr><td>2 Site <span class="new">NUEVO</span></td><td>Lo que dicen los CSBK de control de una red troncal: en Capacity Plus el site, el canal de reposo, los canales ocupados con su TG y los sites vecinos; en Tier III la red, el site y los sites adyacentes. <code>No trunking control heard</code> en un repetidor convencional</td></tr>
+    <tr><td>3 Estaciones</td><td>Alias e ID, locator, coordenadas, distancia y rumbo desde el QTH (informes LRRP y GPS en la voz)</td></tr>
+    <tr><td>4 Radar</td><td>Las estaciones con posición en el <a href="#radar">radar</a></td></tr>
+  </table></div>
   <p><b>Transmisión simplex</b> (si el firmware la lleva): el PTT hace una llamada en modo directo. Se configura en <b>Settings &gt; DMR</b>:</p>
   <div class="table-wrap"><table>
     <tr><th>Entrada</th><th>Uso</th></tr>
@@ -392,8 +440,11 @@
 </section>
 
 <section id="nxdn">
-  <h2>8. NXDN</h2>
+  <h2>8. NXDN y NEXEDGE</h2>
   <p>Recepción NXDN48 (canales de 6,25 kHz). La barra superior muestra <code>SYNC</code> o <code>SEARCH</code>; debajo, el tipo de canal (convencional, tráfico, control) y el RAN. En una llamada aparece una tarjeta con el grupo (<code>TG</code>) o unidad (<code>ID</code>) llamada y quién habla; sin llamada, las tramas descodificadas, las erróneas y las perdidas. Las llamadas que declaran cifrado no suenan.</p>
+  <h3>Seguimiento de llamadas NEXEDGE <span class="new">NUEVO</span></h3>
+  <p>Sintoniza el <b>canal de control</b> de un sistema NEXEDGE (Type-C). La radio lee sus mensajes (<code>Control RAN &lt;n&gt; site &lt;id&gt;</code>) y, cuando asigna una llamada, salta a su canal de tráfico (<code>on 422.43125</code> en la tarjeta, <code>Following call</code> sin ella). Vuelve al canal de control cuando acaba la llamada, si en ese canal aparece otra, o si es cifrada.</p>
+  <p>Las asignaciones dan un número de canal, no una frecuencia. Si el sistema no usa asignación directa de frecuencias, <b>guarda como memorias NXDN las frecuencias de tráfico</b> del sistema (a menos de 5 MHz del canal de control): la primera vez que aparece cada número, la radio mide esas frecuencias, prueba primero la más fuerte y aprende a cuál corresponde cuando oye allí la llamada. Lo aprendido se mantiene hasta apagar.</p>
 </section>
 
 <section id="am">
@@ -416,7 +467,7 @@
 
 <section id="radar">
   <h2>12. Radar (DMR, AIS y mapa TETRA)</h2>
-  <p>Centrado en el QTH propio (el locator configurado al compilar), con el norte arriba y anillos al alcance y a la mitad. Una estación en movimiento es un triángulo que apunta en su rumbo; parada, un rombo; fuera de alcance, una marca en el anillo exterior. La estación elegida con <kbd>▲</kbd> <kbd>▼</kbd> va en amarillo y rodeada, con su nombre, distancia, rumbo y antigüedad a la derecha. <kbd>#</kbd> cambia el alcance: automático (<code>A</code>), luego 2–200 km (DMR, TETRA) o 1–100 NM (AIS). <kbd>ENTER</kbd> vuelve a la estación y <kbd>*</kbd> o <kbd>ESC</kbd> cierran.</p>
+  <p>Centrado en el QTH propio (<b>Settings &gt; Radio &gt; Locator</b>, o el de la compilación si no se ha puesto), con el norte arriba y anillos al alcance y a la mitad. Una estación en movimiento es un triángulo que apunta en su rumbo; parada, un rombo; fuera de alcance, una marca en el anillo exterior. La estación elegida con <kbd>▲</kbd> <kbd>▼</kbd> va en amarillo y rodeada, con su nombre, distancia, rumbo y antigüedad a la derecha. <kbd>#</kbd> cambia el alcance: automático (<code>A</code>), luego 2–200 km (DMR, TETRA) o 1–100 NM (AIS). <kbd>ENTER</kbd> vuelve a la estación y <kbd>*</kbd> o <kbd>ESC</kbd> cierran.</p>
 </section>
 
 <section id="espectro">
@@ -426,6 +477,8 @@
     <tr><th>Tecla</th><th>Acción</th></tr>
     <tr><td><kbd>▲</kbd> <kbd>▼</kbd></td><td>Mover el marcador un punto</td></tr>
     <tr><td><kbd>0</kbd></td><td>Marcador al punto más fuerte</td></tr>
+    <tr><td><kbd>1</kbd> / <kbd>3</kbd> <span class="new">NUEVO</span></td><td>Marcador al siguiente pico de señal a la izquierda / derecha</td></tr>
+    <tr><td><kbd>2</kbd> <span class="new">NUEVO</span></td><td><b>Escuchar el marcador:</b> amplía a 100 kHz alrededor de la señal, centra el marcador en la portadora y la escucha en NFM con el squelch abierto. El espectro queda quieto y el nivel en dBm es el de ese momento. <kbd>▲</kbd> <kbd>▼</kbd> resintonizan en pasos de 1,25 kHz. <kbd>2</kbd> otra vez vuelve al barrido de antes</td></tr>
     <tr><td><kbd>*</kbd> / <kbd>#</kbd></td><td>Acercar / alejar alrededor del marcador (100 kHz a 20 MHz)</td></tr>
     <tr><td><kbd>P1</kbd> / <kbd>P2</kbd></td><td>Tramo siguiente hacia abajo / arriba</td></tr>
     <tr><td><kbd>5</kbd></td><td>Teclear la frecuencia central; <kbd>ENTER</kbd> barre, <kbd>ESC</kbd> cancela</td></tr>
@@ -433,6 +486,7 @@
     <tr><td><kbd>PTT</kbd></td><td>Sintonizar el VFO en el marcador y volver (no transmite)</td></tr>
     <tr><td><kbd>ESC</kbd></td><td>Volver al VFO sin cambios</td></tr>
   </table></div>
+  <p>Sólo hay un receptor: mientras se escucha con <kbd>2</kbd> no se barre. El modo, el ancho de banda y el squelch del VFO vuelven a ser los de antes al salir.</p>
 </section>
 
 <section id="radiofm">
@@ -453,15 +507,29 @@
   <p><kbd>MONI</kbd> + <kbd>*</kbd> enciende y apaga el LED blanco.</p>
 </section>
 
+<section id="temas">
+  <h2>16. Temas de pantalla <span class="new">NUEVO</span></h2>
+  <p><b>Settings &gt; Display &gt; Theme</b>, o <kbd>MONI</kbd> + <kbd>ENTER</kbd> para pasar al siguiente.</p>
+  <div class="table-wrap"><table>
+    <tr><th>Tema</th><th>Cómo se ve</th></tr>
+    <tr><td>Normal</td><td>Los colores de siempre</td></tr>
+    <tr><td>Night</td><td>Todo en rojo, para no perder la visión nocturna. Tiene su propio brillo, 30 por defecto, que se guarda</td></tr>
+    <tr><td>Green</td><td>Todo en verde, como una pantalla LCD monocroma</td></tr>
+    <tr><td>Amber</td><td>Todo en ámbar, como una pantalla LCD monocroma</td></tr>
+    <tr><td>Sun</td><td>Escala de grises invertida, oscuro sobre blanco y con más contraste, para leer al sol; brillo al máximo</td></tr>
+  </table></div>
+  <p><kbd>MONI</kbd> + <kbd>ENTER</kbd> los recorre en ese orden. <b>Brightness</b> ajusta el brillo del tema en uso. El tema se guarda al apagar.</p>
+</section>
+
 <section id="ajustes">
-  <h2>16. Menú Settings (<kbd>ENTER</kbd> &gt; Settings)</h2>
+  <h2>17. Menú Settings (<kbd>ENTER</kbd> &gt; Settings)</h2>
   <div class="table-wrap"><table>
     <tr><th>Submenú</th><th>Entradas</th></tr>
-    <tr><td>Display</td><td>Brightness, Timer (apagado de pantalla), Battery Icon, RX Wake (que una señal recibida encienda la pantalla)</td></tr>
-    <tr><td>Radio</td><td>Offset y Direction (desplazamiento de TX), Step (paso de frecuencia), Boot PIN (<a href="#pin">código de arranque</a>)</td></tr>
+    <tr><td>Display</td><td>Brightness, Timer (apagado de pantalla), Battery Icon, RX Wake (que una señal recibida encienda la pantalla), Theme (<a href="#temas">temas</a>)</td></tr>
+    <tr><td>Radio</td><td>Offset y Direction (desplazamiento de TX), Step (paso de frecuencia), Boot PIN (<a href="#pin">código de arranque</a>), TX inhibit (no transmitir nunca), Locator (QTH propio, 4 o 6 caracteres)</td></tr>
     <tr><td>M17</td><td>Callsign, Meta Txt, CAN, CAN RX Check</td></tr>
     <tr><td>DMR</td><td>Datos de transmisión DMR (sólo si el firmware la lleva; ver <a href="#dmr">DMR</a>)</td></tr>
-    <tr><td>TETRA</td><td>Roaming, AFC, Late calls, Encrypted, Tones (ver <a href="#tetra">TETRA</a>)</td></tr>
+    <tr><td>TETRA</td><td>Roaming, AFC, Late calls, Encrypted, Tones, LIP requests, Group filter, Group priority, UL demod (ver <a href="#tetra">TETRA</a>)</td></tr>
     <tr><td>FM</td><td>CTCSS Tone, CTCSS En.</td></tr>
     <tr><td>Accessibility</td><td>Macro Latch, Voice (avisos de voz), Phonetic</td></tr>
     <tr><td>Default Settings</td><td>Volver a los valores de fábrica de ajustes y VFO</td></tr>
@@ -470,7 +538,7 @@
 </section>
 
 <section id="pin">
-  <h2>17. Código de arranque (Boot PIN)</h2>
+  <h2>18. Código de arranque (Boot PIN)</h2>
   <p>Un código de 4 cifras que la radio pide cada vez que se enciende. Mientras no se introduce, la radio no recibe ni transmite y no se abre ninguna otra pantalla ni el menú de macros.</p>
   <h3>Ponerlo, cambiarlo o quitarlo (Settings &gt; Radio &gt; Boot PIN)</h3>
   <div class="table-wrap"><table>
@@ -484,48 +552,69 @@
   </table></div>
   <h3>Al encender</h3>
   <p>Aparecen cuatro casillas que se rellenan al teclear. Al poner la cuarta cifra se comprueba: si es correcto, la radio arranca; si no, se vacían y aparece <code>Wrong code</code>. Tras tres códigos erróneos seguidos hay que esperar 30 s (<code>Wait 25 s</code>). <kbd>▲</kbd> <kbd>▼</kbd> borran la última cifra y <kbd>ESC</kbd> las borra todas.</p>
-  <div class="warn"><p><b>Si olvidas el código:</b> con la radio en modo de grabación, borra la zona de ajustes. Vuelven a sus valores por defecto los ajustes, el VFO, los ajustes DMR, la corrección AFC y el código; <b>las memorias se conservan</b>.</p></div>
+  <div class="warn"><p><b>1234 es el código de borrado</b> y no se puede elegir como código: tecleado en la pantalla del código, borra todo lo que guarda OpenRTX (ajustes, VFO, ajustes DMR, corrección AFC, el código <b>y todas las memorias</b>) y reinicia la radio con los valores por defecto. No toca la calibración ni el firmware.</p></div>
+  <p><b>Si olvidas el código</b> y quieres conservar las memorias: en la <a href="#web">herramienta web</a>, <b>Read radio</b>, pon <b>Power-on code</b> a <code>Off</code> en los ajustes, <b>Apply settings</b> y <b>Write radio</b>. O, con cskburn, borra sólo la zona de ajustes (vuelven a sus valores por defecto; las memorias se conservan):</p>
   <pre>cskburn -s /dev/ttyUSB0 -C 6 -b 115200 -v --erase 0x2b0000:0x4000</pre>
   <p>Es una protección contra el uso casual: con el cable de programación se puede quitar, como se ve arriba.</p>
 </section>
 
 <section id="guardado">
-  <h2>18. Qué se guarda al apagar</h2>
+  <h2>19. Qué se guarda al apagar</h2>
   <p>Los ajustes y el VFO se guardan 5 s después del último cambio y al apagar con el mando; también sobreviven a quitar la batería.</p>
   <div class="table-wrap"><table>
     <tr><th>Se guarda</th><th>No se guarda (vuelve a su valor al encender)</th></tr>
-    <tr><td>Ajustes de Settings, VFO, memorias, ajustes DMR, roaming, AFC y su corrección aprendida, código de arranque</td><td>Grupos TETRA seleccionados y excluidos, Late calls (Off), Encrypted (Mute), Tones (On), emisora de la radio FM, mensajes y estaciones recibidos</td></tr>
+    <tr><td>Ajustes de Settings (tema y brillo del tema Night incluidos), VFO, memorias, ajustes DMR, roaming, AFC y su corrección aprendida, tonos, LIP requests, filtro y prioridad de grupos TETRA, locator, código de arranque</td><td>Grupos TETRA seleccionados y excluidos, Late calls (Off), Encrypted (Mute), emisora de la radio FM, canales NEXEDGE aprendidos, mensajes y estaciones recibidos</td></tr>
   </table></div>
 </section>
 
-<section id="pc">
-  <h2>19. Editar las memorias en el PC</h2>
-  <p><code>scripts/c62_memories.py</code> lee la tabla de memorias con <code>cskburn</code>, la muestra por páginas como la radio y la vuelve a escribir. Sólo toca la tabla de memorias, nunca la calibración.</p>
-  <pre>python3 OpenRTX/scripts/c62_memories.py</pre>
+<section id="web">
+  <h2>20. Herramienta web: memorias, copia de seguridad y firmware <span class="new">NUEVO</span></h2>
+  <p>Una página que habla con la radio por el cable de programación, <b>sin instalar nada</b> (ni siquiera cskburn): edita las memorias y los ajustes, hace la copia de seguridad de toda la flash y graba el firmware.</p>
+  <a class="cta" href="flasher.html">Abrir la herramienta</a>
+  <div class="note"><p>Funciona en <b>Chrome o Edge</b> en un ordenador (usa Web Serial; Firefox y Safari no lo tienen). Cierra antes cualquier otro programa que use el puerto del cable.</p></div>
+
+  <h3>Modo de grabación</h3>
+  <p>Radio apagada, cable puesto, mantener la <b>tecla lateral inferior</b>, encender y soltar: la pantalla queda negra. Hace falta para cada sesión: tras <b>Disconnect</b> o un error, apaga y vuelve a entrar. No pulses el PTT con el cable puesto.</p>
+
+  <h3>Conectar</h3>
   <ol>
-    <li>Elige el puerto y el programa <code>cskburn</code> (se recuerdan).</li>
-    <li>Pon la radio en modo de grabación (ver <a href="#grabar">abajo</a>) y pulsa <b>Read radio</b>.</li>
-    <li>Elige una memoria o un hueco, edítala y pulsa <b>Apply</b>. <b>Copy</b>, <b>Cut</b> y <b>Paste</b> mueven memorias; los botones <b>0</b>–<b>9</b> van a una página.</li>
-    <li>Modo de grabación otra vez y <b>Write radio</b>: escribe y verifica.</li>
+    <li>Elige la velocidad junto a <b>Connect</b>: 115200 siempre funciona; 921600 o 1500000 son mucho más rápidas si el cable las aguanta.</li>
+    <li>Pon la radio en modo de grabación y pulsa <b>Connect</b>; elige el puerto del cable.</li>
+    <li>Si la radio deja de responder a alta velocidad, apágala, vuelve a modo de grabación y usa 115200.</li>
   </ol>
-  <p>Cada lectura se guarda también en <code>~/.local/share/c62-memories/</code>. Los nombres son ASCII y la radio muestra los 16 primeros caracteres.</p>
+
+  <h3>Memorias y ajustes</h3>
+  <p><b>Read radio</b> lee los ajustes y las 128 memorias (y guarda una copia en tus descargas, <code>storage-&lt;fecha&gt;.bin</code>). Elige una memoria o un hueco, edítala y pulsa <b>Apply</b>; <b>Copy</b>, <b>Cut</b> y <b>Paste</b> las mueven. Los ajustes están abajo, agrupados como en los menús: cámbialos y pulsa <b>Apply settings</b>. <b>Write radio</b> lo escribe, lo vuelve a leer y lo compara. <b>Open file</b> / <b>Save file</b> lo guardan en el ordenador, con el mismo formato que el editor en Python.</p>
+
+  <h3>Copia de seguridad</h3>
+  <p><b>Back up the whole flash</b> lee los 4 MB, <b>calibración de fábrica incluida</b>, los comprueba con el MD5 que calcula la propia radio y los guarda en tus descargas (<code>c62-flash-&lt;fecha&gt;.bin</code>). Unos 10 minutos a 115200; un par de minutos a 921600 o más. La calibración es única de cada radio: guarda esa copia.</p>
+
+  <h3>Grabar el firmware</h3>
+  <ol>
+    <li>Haz primero la copia de seguridad (la página lo recuerda si no la has hecho).</li>
+    <li>Elige <code>zephyr.bin</code> en <b>Firmware</b> y, sólo la primera vez o cuando lo pida una versión, <code>dsp_firmware.bin</code> en <b>DSP firmware</b>.</li>
+    <li><b>Write firmware</b>: graba el DSP en 0x100000 y el firmware en 0x000000, y comprueba cada uno con el MD5 de la radio.</li>
+    <li>Apaga y enciende la radio normalmente. Las memorias y los ajustes se conservan.</li>
+  </ol>
+  <div class="warn"><p>La página sólo puede escribir el firmware (0x000000, 1 MB), el firmware del DSP (0x100000, 1 MB) y los ajustes y memorias (0x2b0000–0x2b8000). La calibración y las demás zonas de fábrica no se pueden escribir desde ella. Un fichero que no sea un firmware del C62 se rechaza.</p></div>
+  <p>La herramienta lleva dentro el <i>burner</i> del CSK6 de <a href="https://github.com/LISTENAI/cskburn">cskburn</a> (LISTENAI, <a href="LICENSE-Apache-2.0.txt">licencia Apache 2.0</a>). La página es parte de OpenRTX (<a href="LICENSE-GPL-3.0.txt">GPL-3.0</a>); su código está en <a href="https://github.com/gmtii/OpenRTX/tree/c62/dmr/scripts/c62/web">scripts/c62/web</a>.</p>
 </section>
 
-<section id="grabar">
-  <h2>20. Grabar el firmware</h2>
-  <p>Con <a href="https://github.com/LISTENAI/cskburn/releases">cskburn</a> y el cable de programación tipo Kenwood. <b>Modo de grabación:</b> radio apagada, mantener la tecla lateral inferior, encender y soltar; la pantalla queda negra. No pulses el PTT mientras se graba. Hay que entrar en modo de grabación antes de cada orden.</p>
-  <div class="warn"><p>Antes de nada, haz una copia de la flash de tu radio: es única para cada unidad.</p></div>
-  <h3>Descargas</h3>
-  <div class="downloads">
-    <a href="zephyr.bin" download><b>⬇ zephyr.bin</b><span>Firmware principal · 0x000000 · 591 KB</span></a>
-    <a href="dsp_firmware.bin" download><b>⬇ dsp_firmware.bin</b><span>Firmware del DSP · 0x100000 · 456 KB</span></a>
-  </div>
+<section id="cskburn">
+  <h2>21. Con cskburn (alternativa)</h2>
+  <p>Lo mismo desde la línea de órdenes, con <a href="https://github.com/LISTENAI/cskburn/releases">cskburn</a>. Modo de grabación antes de cada orden.</p>
   <pre>cskburn -s /dev/ttyUSB0 -C 6 -b 115200 -v --read 0x0:0x400000:backup.bin
 
 cskburn -s /dev/ttyUSB0 -C 6 -b 115200 -v --verify-all \
     0x100000 dsp_firmware.bin \
     0x000000 zephyr.bin</pre>
-  <p>Después, apaga y enciende la radio normalmente.</p>
+  <p>Para las memorias, el editor en Python <code>scripts/c62_memories.py</code> hace lo mismo que la herramienta web.</p>
+</section>
+
+<section id="firmware">
+  <h2>22. De dónde sale el firmware</h2>
+  <p>Aquí no se distribuyen binarios. El firmware se compila a partir del código de la rama <a href="https://github.com/gmtii/OpenRTX/tree/c62/dmr"><code>c62/dmr</code></a> con Docker, siguiendo <code>scripts/c62/README.md</code> (sección 1); <code>zephyr.bin</code> y <code>dsp_firmware.bin</code> salen en <code>build_c62/zephyr/</code>.</p>
+  <div class="note"><p>La voz DMR y NXDN y la transmisión DMR dependen de mbelib / mbelib-neo y OpenDMR, que no forman parte de OpenRTX por las patentes del códec AMBE+2: los scripts <code>fetch_mbelib_neo.sh</code>, <code>fetch_mbelib.sh</code> y <code>fetch_opendmr.sh</code> los descargan si su uso es legal donde estés.</p></div>
 </section>
 
 <footer>
