@@ -27,8 +27,14 @@ libcskburn_serial): SLIP frames, the RAM burner loaded at 0x0, then flash
 reads of 64 bytes, writes of 4 kB blocks, and the burner's MD5 of what was
 written. It writes nothing but the firmware (0x000000, 1 MB), the DSP
 firmware (0x100000, 1 MB), the settings and memories (0x2b0000 to
-0x2b8000) and the radar map (0x2b8000 to 0x350000, 608 kB): the factory
-areas, the calibration (0x3b0000) among them, are never touched.
+0x2b8000), the radar map (0x2b8000 to 0x34e000, 600 kB) and the TETRA
+names (0x34e000 to 0x350000, 8 kB): the factory areas, the calibration
+(0x3b0000) among them, are never touched.
+
+The TETRA names are the names shown in place of the numbers of TETRA
+groups and radios (openrtx/include/protocols/TETRA/TetraNames.h), kept
+here as a list, read from the radio with the memories, and saved and
+opened as a CSV file.
 
 The radar map is the base map under the AIS, DMR and TETRA radar
 (openrtx/include/core/radar_map.h): built here from a locator with the
@@ -236,7 +242,7 @@ https or localhost.
     <input id="f-map" type="file" accept=".bin">
   </div>
   <div class="hint">The base map under the radar: coast, roads, streets
-    (drawn at 1 km) and towns, 608 kB at most. Build map asks the
+    (drawn at 1 km) and towns, 600 kB at most. Build map asks the
     Overpass API (overpass-api.de) for the OpenStreetMap data of the box
     around the locator, the radio's if the field is empty; the box is all it
     is sent. A 4-character locator takes the whole square. Map data
@@ -250,6 +256,37 @@ https or localhost.
   <div id="map-hint" class="hint"></div>
   <canvas id="map-preview" width="360" height="360"
           style="display:none;margin-top:8px;border:1px solid var(--line, #333)"></canvas>
+</section>
+
+<section class="flash" id="names">
+  <h2>TETRA names <span id="names-count" style="color:var(--muted);font-weight:400"></span></h2>
+  <div class="hint" style="margin-top:0">Shown in place of the numbers of
+    TETRA groups (GSSI) and radios (ISSI): 11 characters at most, plain
+    letters (accents are dropped), 510 names in all. Read radio reads them
+    with the memories. A CSV file holds one a line: G for a group or R for
+    a radio, the number, the name.</div>
+  <div class="row">
+    <select id="n-kind"><option value="G">Group</option><option value="R">Radio</option></select>
+    <input id="n-ssi" inputmode="numeric" placeholder="Number" style="width:120px">
+    <input id="n-name" maxlength="11" placeholder="Name" style="width:160px">
+    <button id="b-names-add" class="primary">Add or change</button>
+    <button id="b-names-del">Delete</button>
+  </div>
+  <div class="tablewrap" style="max-height:40vh;max-width:760px;margin-top:10px">
+    <table>
+      <thead><tr><th>Type</th><th>Number</th><th>Name</th></tr></thead>
+      <tbody id="names-rows"></tbody>
+    </table>
+  </div>
+  <div class="row">
+    <button id="b-names-open">Open CSV</button>
+    <button id="b-names-save">Save CSV</button>
+    <input id="f-names" type="file" accept=".csv,.txt" class="hidden">
+    <span class="sep"></span>
+    <button id="b-names-write" disabled>Write names</button>
+    <button id="b-names-erase" disabled>Remove names</button>
+  </div>
+  <div id="names-hint" class="hint"></div>
 </section>
 
 <section class="settings">
@@ -282,12 +319,14 @@ const STORAGE_SIZE = EEEP_SIZE + TABLE_SIZE;
 const FLASH_SIZE = 0x400000;
 const APP_ADDR = 0x000000, APP_MAX = 0x100000;
 const DSP_ADDR = 0x100000, DSP_MAX = 0x100000;
-const MAP_ADDR = 0x2b8000, MAP_MAX = 0x98000; // radar_map_partition
+const MAP_ADDR = 0x2b8000, MAP_MAX = 0x96000; // radar_map_partition
+const NAMES_ADDR = 0x34e000, NAMES_MAX = 0x2000; // tetra_names_partition
 const REGIONS = [
   { name: 'firmware', lo: APP_ADDR, hi: APP_ADDR + APP_MAX },
   { name: 'DSP firmware', lo: DSP_ADDR, hi: DSP_ADDR + DSP_MAX },
   { name: 'settings and memories', lo: STORAGE_ADDR, hi: STORAGE_ADDR + STORAGE_SIZE },
   { name: 'radar map', lo: MAP_ADDR, hi: MAP_ADDR + MAP_MAX },
+  { name: 'TETRA names', lo: NAMES_ADDR, hi: NAMES_ADDR + NAMES_MAX },
 ];
 // The firmware's vector table: its stack in SRAM, its reset handler in
 // the flash as the CPU maps it (XIP), a Thumb address
@@ -1263,6 +1302,9 @@ const ui = {
   busy: false,
   backedUp: false, // The whole flash, in this session
   map: null,       // The radar map blob built or opened, and its name
+  names: { G: new Map(), R: new Map() }, // TETRA names by SSI
+  namesDirty: false, // Names changed, not written or saved
+  namePick: null,    // The row picked: [kind, ssi]
 };
 
 function log(text) {
@@ -1317,6 +1359,9 @@ function refreshButtons() {
   $('b-map-save').disabled = ui.busy || ui.map === null;
   $('b-map-write').disabled = !connected || ui.busy || ui.map === null;
   $('b-map-erase').disabled = !connected || ui.busy;
+  $('b-names-write').disabled = !connected || ui.busy;
+  $('b-names-erase').disabled = !connected || ui.busy;
+  $('b-names-open').disabled = ui.busy;
   $('v-baud').disabled = connected || ui.busy;
   $('b-open').disabled = ui.busy;
 }
@@ -1793,7 +1838,7 @@ async function disconnect() {
 }
 
 async function readRadio() {
-  if (!discardOk()) return;
+  if (!discardOk() || !namesDiscardOk()) return;
   await busy(async () => {
     say('Reading the settings and memories...');
     const data = await ui.csk.read(STORAGE_ADDR, STORAGE_SIZE,
@@ -1803,6 +1848,7 @@ async function readRadio() {
     download(name, data);
     if (loadStorage(data, 'Read from the radio'))
       log(`A copy of what was read is in your downloads: ${name}`);
+    await readNames();
   });
 }
 
@@ -2401,6 +2447,288 @@ async function eraseMap() {
   });
 }
 
+// TETRA names -------------------------------------------------------------------------
+//
+// The blob of openrtx/include/protocols/TETRA/TetraNames.h: a 32-byte
+// header, the groups, then the radios, 16 bytes each (the SSI, then the
+// name in 12 bytes with its NUL), each table sorted by SSI, little endian,
+// with the CRC of what follows the header.
+
+const NAMES_MAGIC = 0x4d414e54, NAMES_VERSION = 1; // "TNAM"
+const NAMES_HEADER = 32, NAMES_ENTRY = 16, NAMES_LEN = 11;
+const NAMES_ENTRIES = (NAMES_MAX - NAMES_HEADER) / NAMES_ENTRY; // 510
+const SSI_MAX = 0xffffff;
+const NAME_KINDS = { G: 'Group', R: 'Radio' };
+
+class NamesError extends Error {}
+
+/** A name as the radio shows it: ASCII, accents dropped, 11 characters. */
+function cleanName(text) {
+  return text.normalize('NFD').replace(/[̀-ͯ]/g, '')
+    .replace(/[^\x20-\x7e]/g, '').trim().slice(0, NAMES_LEN).trim();
+}
+
+/** An SSI typed or read from a file, or NaN. */
+function parseSsi(text) {
+  const t = String(text).trim();
+  if (!/^\d{1,8}$/.test(t)) return NaN;
+  const n = Number(t);
+  return (n >= 1 && n <= SSI_MAX) ? n : NaN;
+}
+
+function namesCount() { return ui.names.G.size + ui.names.R.size; }
+
+/** The names, a kind's table sorted by SSI. */
+function sortedNames(kind) {
+  return [...ui.names[kind].entries()].sort((a, b) => a[0] - b[0]);
+}
+
+function namesBlob() {
+  const g = sortedNames('G'), r = sortedNames('R');
+  const size = NAMES_HEADER + (g.length + r.length) * NAMES_ENTRY;
+  if (size > NAMES_MAX)
+    throw new NamesError(`${g.length + r.length} names: ${NAMES_ENTRIES} at most`);
+  const out = new Uint8Array(size);
+  const v = new DataView(out.buffer);
+  let at = NAMES_HEADER;
+  for (const [ssi, name] of [...g, ...r]) {
+    v.setUint32(at, ssi, true);
+    for (let c = 0; c < name.length; c++) out[at + 4 + c] = name.charCodeAt(c);
+    at += NAMES_ENTRY;
+  }
+  v.setUint32(0, NAMES_MAGIC, true);
+  v.setUint16(4, NAMES_VERSION, true);
+  v.setUint16(6, NAMES_HEADER, true);
+  v.setUint32(8, size, true);
+  v.setUint32(16, g.length, true);
+  v.setUint32(20, r.length, true);
+  v.setUint32(24, NAMES_HEADER, true);
+  v.setUint32(28, NAMES_HEADER + g.length * NAMES_ENTRY, true);
+  v.setUint16(12, crcCcitt(out.subarray(NAMES_HEADER)), true);
+  return out;
+}
+
+/** The names in an area read from the radio, checked as tetraNames_init()
+ *  does; none in an erased one. */
+function parseNames(area) {
+  const v = new DataView(area.buffer, area.byteOffset, area.length);
+  const names = { G: new Map(), R: new Map() };
+  if (v.getUint32(0, true) === 0xffffffff) return names;
+  if (v.getUint32(0, true) !== NAMES_MAGIC || v.getUint16(4, true) !== NAMES_VERSION ||
+      v.getUint16(6, true) !== NAMES_HEADER)
+    throw new NamesError('the TETRA names area holds no names this page knows');
+  const size = v.getUint32(8, true);
+  if (size < NAMES_HEADER || size > area.length ||
+      crcCcitt(area.subarray(NAMES_HEADER, size)) !== v.getUint16(12, true))
+    throw new NamesError('the TETRA names area is damaged');
+  const tables = [['G', 16, 24], ['R', 20, 28]];
+  for (const [kind, countAt, offsetAt] of tables) {
+    const n = v.getUint32(countAt, true), off = v.getUint32(offsetAt, true);
+    if (off % 4 || off > size || n > (size - off) / NAMES_ENTRY)
+      throw new NamesError('the TETRA names area is damaged');
+    for (let i = 0; i < n; i++) {
+      const at = off + i * NAMES_ENTRY;
+      const raw = area.subarray(at + 4, at + 4 + NAMES_LEN + 1);
+      const end = raw.indexOf(0);
+      if (end < 0) throw new NamesError('the TETRA names area is damaged');
+      names[kind].set(v.getUint32(at, true),
+                      String.fromCharCode(...raw.subarray(0, end)));
+    }
+  }
+  return names;
+}
+
+function setNamesDirty(d) {
+  ui.namesDirty = d;
+  showNames();
+}
+
+function showNames() {
+  const body = $('names-rows');
+  body.innerHTML = '';
+  for (const kind of ['G', 'R']) {
+    for (const [ssi, name] of sortedNames(kind)) {
+      const tr = document.createElement('tr');
+      for (const t of [NAME_KINDS[kind], String(ssi), name]) {
+        const td = document.createElement('td');
+        td.textContent = t;
+        tr.appendChild(td);
+      }
+      if (ui.namePick && ui.namePick[0] === kind && ui.namePick[1] === ssi)
+        tr.className = 'sel';
+      tr.onclick = () => pickName(kind, ssi);
+      body.appendChild(tr);
+    }
+  }
+  $('names-count').textContent =
+    `${ui.names.G.size} groups, ${ui.names.R.size} radios, ` +
+    `${namesCount()} of ${NAMES_ENTRIES}` + (ui.namesDirty ? ', not written' : '');
+}
+
+function pickName(kind, ssi) {
+  ui.namePick = [kind, ssi];
+  $('n-kind').value = kind;
+  $('n-ssi').value = String(ssi);
+  $('n-name').value = ui.names[kind].get(ssi);
+  $('names-hint').textContent = '';
+  showNames();
+}
+
+function namesHint(text, bad = false) {
+  $('names-hint').className = bad ? 'hint bad' : 'hint';
+  $('names-hint').textContent = text;
+}
+
+function addName() {
+  const kind = $('n-kind').value;
+  const ssi = parseSsi($('n-ssi').value);
+  const name = cleanName($('n-name').value);
+  if (Number.isNaN(ssi)) return namesHint(`The number goes from 1 to ${SSI_MAX}.`, true);
+  if (!name) return namesHint('Type a name.', true);
+  if (!ui.names[kind].has(ssi) && namesCount() >= NAMES_ENTRIES)
+    return namesHint(`${NAMES_ENTRIES} names at most.`, true);
+  ui.names[kind].set(ssi, name);
+  $('n-name').value = name;
+  ui.namePick = [kind, ssi];
+  namesHint(`${NAME_KINDS[kind]} ${ssi}: ${name}`);
+  setNamesDirty(true);
+}
+
+function deleteName() {
+  const kind = $('n-kind').value;
+  const ssi = parseSsi($('n-ssi').value);
+  if (!ui.names[kind].delete(ssi))
+    return namesHint(`No ${NAME_KINDS[kind].toLowerCase()} ${$('n-ssi').value} in the list.`, true);
+  ui.namePick = null;
+  namesHint(`${NAME_KINDS[kind]} ${ssi} deleted`);
+  setNamesDirty(true);
+}
+
+function namesDiscardOk() {
+  return !ui.namesDirty || confirm('Discard the TETRA names not written or saved?');
+}
+
+/** The fields of a CSV line: commas or semicolons, quotes around a field. */
+function csvFields(line) {
+  const out = [];
+  let f = '', quoted = false;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (quoted) {
+      if (c === '"' && line[i + 1] === '"') { f += '"'; i++; }
+      else if (c === '"') quoted = false;
+      else f += c;
+    } else if (c === '"') {
+      quoted = true;
+    } else if (c === ',' || c === ';') {
+      out.push(f); f = '';
+    } else {
+      f += c;
+    }
+  }
+  out.push(f);
+  return out.map(x => x.trim());
+}
+
+/** The names of a CSV file: "G,9001,Name" or "R,2140001,Name"; a line
+ *  with only a number and a name is a group. */
+function namesFromCsv(text) {
+  const names = { G: new Map(), R: new Map() };
+  const bad = [];
+  text.split(/\r?\n/).forEach((line, i) => {
+    if (!line.trim() || line.trim().startsWith('#')) return;
+    let f = csvFields(line);
+    if (f.length === 2) f = ['G', ...f];
+    const kind = { G: 'G', R: 'R', I: 'R' }[(f[0] || '').charAt(0).toUpperCase()];
+    const ssi = parseSsi(f[1]);
+    if (i === 0 && Number.isNaN(ssi) && /^(type|kind|tipo)/i.test(f[0])) return;
+    const name = cleanName(f[2] || '');
+    if (f.length !== 3 || !kind || Number.isNaN(ssi) || !name) {
+      bad.push(i + 1);
+      return;
+    }
+    names[kind].set(ssi, name);
+  });
+  const n = names.G.size + names.R.size;
+  if (n > NAMES_ENTRIES)
+    throw new NamesError(`${n} names: ${NAMES_ENTRIES} at most`);
+  return [names, bad];
+}
+
+async function openNames(file) {
+  if (!namesDiscardOk()) return;
+  try {
+    const [names, bad] = namesFromCsv(await file.text());
+    ui.names = names;
+    ui.namePick = null;
+    setNamesDirty(true);
+    namesHint(`${file.name}: ${namesCount()} names` +
+              (bad.length ? `; lines left out, not understood: ${bad.slice(0, 12).join(', ')}` +
+                            (bad.length > 12 ? '...' : '') : ''), bad.length > 0);
+    say(`TETRA names opened from ${file.name}: Write names to send them`);
+  } catch (e) {
+    namesHint(`${file.name}: ${e.message}`, true);
+  }
+}
+
+function saveNames() {
+  const quote = t => (/[",;]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t);
+  const lines = ['type,number,name'];
+  for (const kind of ['G', 'R'])
+    for (const [ssi, name] of sortedNames(kind)) lines.push(`${kind},${ssi},${quote(name)}`);
+  download(`tetra-names-${stamp()}.csv`,
+           new TextEncoder().encode(lines.join('\n') + '\n'));
+  ui.namesDirty = false;
+  showNames();
+}
+
+/** Read the names of the radio into the list; part of Read radio. */
+async function readNames() {
+  say('Reading the TETRA names...');
+  const area = await ui.csk.read(NAMES_ADDR, NAMES_MAX, progress('Reading the names'));
+  try {
+    ui.names = parseNames(area);
+    namesHint(`Read from the radio: ${namesCount()} names`);
+  } catch (e) {
+    ui.names = { G: new Map(), R: new Map() };
+    namesHint(`Read from the radio: ${e.message}; the list starts empty`, true);
+  }
+  ui.namePick = null;
+  setNamesDirty(false);
+  say('Read: the settings, memories and TETRA names');
+}
+
+async function writeNames() {
+  let blob;
+  try {
+    blob = namesBlob();
+  } catch (e) {
+    namesHint(e.message, true);
+    return;
+  }
+  if (!confirm(`Write these ${namesCount()} TETRA names at ` +
+               `0x${NAMES_ADDR.toString(16)}, replacing the radio's? The ` +
+               'settings, memories and radar map stay.'))
+    return;
+  // The whole area: what the names do not take erased
+  const data = new Uint8Array(NAMES_MAX).fill(0xff);
+  data.set(blob);
+  await busy(async () => {
+    await writeChecked(NAMES_ADDR, data, 'TETRA names');
+    setNamesDirty(false);
+    say('TETRA names written and checked: power the radio off and on to use them');
+  });
+}
+
+async function eraseNames() {
+  if (!confirm('Remove the TETRA names from the radio? It shows the numbers again.'))
+    return;
+  await busy(async () => {
+    await writeChecked(NAMES_ADDR, new Uint8Array(NAMES_MAX).fill(0xff), 'TETRA names');
+    say('TETRA names removed from the radio: power it off and on');
+  });
+}
+
 // Start ------------------------------------------------------------------------------
 
 function init() {
@@ -2442,13 +2770,26 @@ function init() {
     e.target.value = '';
     if (f) openMap(f);
   };
+  $('b-names-add').onclick = addName;
+  $('b-names-del').onclick = deleteName;
+  $('n-name').onkeydown = e => { if (e.key === 'Enter') addName(); };
+  $('b-names-open').onclick = () => $('f-names').click();
+  $('f-names').onchange = async e => {
+    const f = e.target.files[0];
+    e.target.value = '';
+    if (f) openNames(f);
+  };
+  $('b-names-save').onclick = saveNames;
+  $('b-names-write').onclick = writeNames;
+  $('b-names-erase').onclick = eraseNames;
   window.addEventListener('beforeunload', e => {
-    if (ui.dirty) e.preventDefault();
+    if (ui.dirty || ui.namesDirty) e.preventDefault();
   });
   buildPages();
   buildSettings();
   loadSettings();
   select(0);
+  showNames();
   refreshButtons();
   say(BURN_MODE_HINT + ' Then Connect, or open a file.');
 }

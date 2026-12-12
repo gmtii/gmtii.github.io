@@ -236,7 +236,7 @@
     <li><a href="#ajustes">Menú Settings</a></li>
     <li><a href="#pin">Código de arranque</a></li>
     <li><a href="#guardado">Qué se guarda</a></li>
-    <li><a href="#web">Herramienta web y mapa</a></li>
+    <li><a href="#web">Herramienta web, mapa y nombres</a></li>
     <li><a href="#cskburn">Con cskburn</a></li>
     <li><a href="#firmware">De dónde sale el firmware</a></li>
   </ol>
@@ -379,6 +379,9 @@
     <tr><td>9 Mapa</td><td>Radios con posición en el <a href="#radar">radar</a>, centrado en la elegida</td><td><kbd>▲</kbd> <kbd>▼</kbd> elegir; <kbd>#</kbd> alcance</td></tr>
   </table></div>
   <div class="note"><p>La C62 sólo recibe la salida del discriminador FM, que da el ángulo de cada símbolo pero no su amplitud: en la página 8 los puntos forman cuatro arcos cortos, no nubes. Con buena señal los arcos son cortos y están centrados en los cuadrados amarillos.</p></div>
+
+  <h3>Nombres de grupos y radios <span class="new">NUEVO</span></h3>
+  <p>Los grupos (GSSI) y las radios (ISSI) que tengan nombre lo muestran en lugar del número: en la tarjeta de la llamada (quien habla, con su número al lado en pequeño), en la pantalla clásica, en las páginas de grupos, radios y llamadas, en los SDS y en el mapa. Los nombres se escriben con la <a href="#nombres">herramienta web</a>; sin ellos, todo sale con números como antes.</p>
 
   <h3>Grupos: seleccionar, excluir, filtrar y ordenar</h3>
   <p>Con grupos <b>seleccionados</b> sólo suenan las llamadas en claro de esos grupos. Un grupo <b>excluido</b> nunca suena ni se sigue a otra portadora, aunque sus llamadas se muestran (<code>Filtered</code>). Seleccionar un grupo lo quita de los excluidos y viceversa. Pulsar otra vez la misma tecla lo deshace. La selección y la exclusión se pierden al apagar.</p>
@@ -585,13 +588,13 @@
   <div class="note"><p><b>Corregido</b> <span class="new">NUEVO</span>: en firmwares recientes, al llenarse la zona de ajustes, éstos dejaban de guardarse (la memoria emulada admitía 8 registros y la radio usa más). Con el firmware nuevo se vuelven a guardar; lo cambiado mientras fallaba hay que ajustarlo otra vez. Lo guardado antes del fallo se conserva.</p></div>
   <div class="table-wrap"><table>
     <tr><th>Se guarda</th><th>No se guarda (vuelve a su valor al encender)</th></tr>
-    <tr><td>Ajustes de Settings (tema y brillo del tema Night incluidos), VFO, memorias, ajustes DMR, roaming y su modo, AFC y su corrección aprendida, tonos, LIP requests, filtro y prioridad de grupos TETRA, locator, código de arranque, luz del teclado, el mapa del radar (en su propia zona de la flash)</td><td>Grupos TETRA seleccionados y excluidos, Late calls (Off), Encrypted (Mute), emisora de la radio FM, canales NEXEDGE aprendidos, mensajes y estaciones recibidos</td></tr>
+    <tr><td>Ajustes de Settings (tema y brillo del tema Night incluidos), VFO, memorias, ajustes DMR, roaming y su modo, AFC y su corrección aprendida, tonos, LIP requests, filtro y prioridad de grupos TETRA, locator, código de arranque, luz del teclado, el mapa del radar y los nombres TETRA (cada uno en su propia zona de la flash)</td><td>Grupos TETRA seleccionados y excluidos, Late calls (Off), Encrypted (Mute), emisora de la radio FM, canales NEXEDGE aprendidos, mensajes y estaciones recibidos</td></tr>
   </table></div>
 </section>
 
 <section id="web">
-  <h2>20. Herramienta web: memorias, copia de seguridad, firmware y mapa</h2>
-  <p>Una página que habla con la radio por el cable de programación, <b>sin instalar nada</b> (ni siquiera cskburn): edita las memorias y los ajustes, hace la copia de seguridad de toda la flash, graba el firmware y crea y graba el mapa del radar.</p>
+  <h2>20. Herramienta web: memorias, copia de seguridad, firmware, mapa y nombres</h2>
+  <p>Una página que habla con la radio por el cable de programación, <b>sin instalar nada</b> (ni siquiera cskburn): edita las memorias y los ajustes, hace la copia de seguridad de toda la flash, graba el firmware, crea y graba el mapa del radar y pone nombre a los grupos y radios TETRA.</p>
   <a class="cta" href="flasher.html">Abrir la herramienta</a>
   <div class="note"><p>Funciona en <b>Chrome o Edge</b> en un ordenador (usa Web Serial; Firefox y Safari no lo tienen). Cierra antes cualquier otro programa que use el puerto del cable.</p></div>
 
@@ -624,14 +627,28 @@
   <ol>
     <li>Escribe el <b>locator</b> y el <b>radio</b> en km (40 por defecto). Si dejas vacío el locator, se usa el de la radio (tras <b>Read radio</b>). Con un locator de 4 caracteres se toma el cuadrado entero (2° × 1°).</li>
     <li>Marca o desmarca <b>Streets</b> (calles, que sólo se ven a 1 km y son lo que más ocupa) y <b>Villages</b> (aldeas).</li>
-    <li><b>Build map</b>: la página pide los datos a la API Overpass (overpass-api.de), construye el mapa y lo dibuja para que lo revises. Debajo indica lo que lleva y lo que ocupa frente al máximo de <b>608 kB</b>. Si no cabe, lo dice y no deja grabarlo: quita las calles o baja el radio. Puede tardar un minuto si el servicio está ocupado.</li>
+    <li><b>Build map</b>: la página pide los datos a la API Overpass (overpass-api.de), construye el mapa y lo dibuja para que lo revises. Debajo indica lo que lleva y lo que ocupa frente al máximo de <b>600 kB</b>. Si no cabe, lo dice y no deja grabarlo: quita las calles o baja el radio. Puede tardar un minuto si el servicio está ocupado.</li>
     <li>Con la radio conectada, <b>Write map</b> lo graba en 0x2b8000 y lo comprueba con el MD5 de la radio. Apaga y enciende la radio para usarlo.</li>
   </ol>
   <p><b>Save map file</b> guarda el mapa en el ordenador; <b>Or a map file</b> abre uno guardado o hecho con <code>scripts/radar_map.py</code>. <b>Remove map</b> lo borra de la radio: el radar queda sin fondo. El mapa no afecta a las memorias, los ajustes ni el firmware, y se conserva al grabar un firmware nuevo.</p>
   <p>Como referencia, Tenerife alrededor de IL18ul ocupa unos 320 kB con 40 km y calles, y unos 540 kB con 65 km.</p>
   <div class="note"><p>A Overpass sólo se le envía el recuadro de la zona (sus coordenadas), nada más. Datos del mapa &copy; colaboradores de OpenStreetMap, <a href="https://opendatacommons.org/licenses/odbl/">ODbL 1.0</a>.</p></div>
 
-  <div class="warn"><p>La página sólo puede escribir el firmware (0x000000, 1 MB), el firmware del DSP (0x100000, 1 MB), los ajustes y memorias (0x2b0000–0x2b8000) y el mapa del radar (0x2b8000–0x350000, 608 kB). La calibración y las demás zonas de fábrica no se pueden escribir desde ella. Un fichero que no sea un firmware del C62, o un mapa dañado, se rechaza.</p></div>
+  <h3 id="nombres">Nombres TETRA <span class="new">NUEVO</span></h3>
+  <p>Pone nombre a los grupos (GSSI) y radios (ISSI) de TETRA, que la radio muestra en lugar del número (ver <a href="#tetra">TETRA</a>). Hace falta el firmware de esta versión o posterior.</p>
+  <ol>
+    <li><b>Read radio</b> lee los nombres junto con las memorias y los ajustes.</li>
+    <li>Elige <b>Group</b> o <b>Radio</b>, escribe el número y el nombre y pulsa <b>Add or change</b> (o <kbd>Enter</kbd>). Pulsar una fila de la lista la carga para cambiarla; <b>Delete</b> la quita.</li>
+    <li><b>Write names</b> los graba en 0x34e000 y los comprueba con el MD5 de la radio. Apaga y enciende la radio para usarlos.</li>
+  </ol>
+  <p>Hasta <b>510 nombres</b> entre grupos y radios, de <b>11 caracteres</b> como máximo; sólo letras sin acentos (la página quita las tildes y cambia la ñ por n). <b>Save CSV</b> guarda la lista en el ordenador y <b>Open CSV</b> la carga, para editarla también en una hoja de cálculo: una línea por nombre con el tipo (<code>G</code> grupo, <code>R</code> radio), el número y el nombre, separados por comas o punto y coma:</p>
+  <pre>type,number,name
+G,9001,Bomberos
+G,9002,Policia Local
+R,2140001,Movil 1</pre>
+  <p>Una línea con sólo número y nombre se toma como grupo; las que no se entienden se ignoran y se indican. <b>Remove names</b> los borra de la radio. Los nombres no afectan a las memorias, los ajustes, el mapa ni el firmware, y se conservan al grabar un firmware nuevo.</p>
+
+  <div class="warn"><p>La página sólo puede escribir el firmware (0x000000, 1 MB), el firmware del DSP (0x100000, 1 MB), los ajustes y memorias (0x2b0000–0x2b8000), el mapa del radar (0x2b8000–0x34e000, 600 kB) y los nombres TETRA (0x34e000–0x350000, 8 kB). La calibración y las demás zonas de fábrica no se pueden escribir desde ella. Un fichero que no sea un firmware del C62, o un mapa dañado, se rechaza.</p></div>
   <p>La herramienta lleva dentro el <i>burner</i> del CSK6 de <a href="https://github.com/LISTENAI/cskburn">cskburn</a> (LISTENAI, <a href="LICENSE-Apache-2.0.txt">licencia Apache 2.0</a>). La página es parte de OpenRTX (<a href="LICENSE-GPL-3.0.txt">GPL-3.0</a>); su código está en <a href="https://github.com/gmtii/OpenRTX/tree/c62/dmr/scripts/c62/web">scripts/c62/web</a>.</p>
 </section>
 
