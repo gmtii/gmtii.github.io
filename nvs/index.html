@@ -10,7 +10,12 @@
   the NVS offset and size, the partition is read, the chip is reset back) or from
   a .bin file (esptool.py read_flash 0x9000 0x6000 nvs.bin), and lists every
   entry, decoding the ones the firmware writes (settings.c, memories.c, bands.c,
-  ui.c, tz.c, ft8_app.c, sdr_net.c, sdr_wifi.c).
+  ui.c, tz.c, ft8_app.c, compass.c, sdr_net.c, sdr_wifi.c).
+
+  Firmware: writes a release image over USB with the partition layout the firmware
+  uses since the OTA update (partitions.csv: nvs 0x9000, otadata 0xf000, ota_0
+  0x20000, ota_1 0x810000). *_full.bin goes at 0x0 (the NVS range can be skipped to
+  keep the settings), *_app.bin at ota_0 with otadata erased so the radio boots it.
 
   Editing: the values are edited in memory and NVS.build() rewrites the whole partition
   (same layout as nvs_partition_gen.py, every CRC recalculated), then re-parses it to verify.
@@ -119,6 +124,21 @@ label.inline { color: var(--text2); font-size: 14px; display: inline-flex; gap: 
     <section id="tab-canales" class="hidden"></section>
     <section id="tab-bandas" class="hidden"></section>
     <section id="tab-nvs" class="hidden"></section>
+  </div>
+
+  <div class="card">
+    <h2>Grabar firmware (USB)</h2>
+    <p class="muted" style="margin:0 0 10px;font-size:14px">
+      Con la tabla de particiones OTA del firmware actual. <span class="mono">…_full.bin</span> se graba en 0x0 (cargador,
+      tabla, firmware); <span class="mono">…_app.bin</span> en la ranura ota_0 (0x20000), y se borra otadata para que la radio
+      arranque de ella aunque viniera de ota_1. Comprueba que la placa del fichero coincide con la de la radio.
+    </p>
+    <div class="actions">
+      <label class="filebtn btn-lime">Elegir firmware .bin<input type="file" id="fwIn" accept=".bin,application/octet-stream"></label>
+      <label class="inline" id="fwKeepL"><input type="checkbox" id="fwKeep" checked> Conservar los ajustes (no tocar la NVS)</label>
+      <button class="primary" id="fwWrite" disabled>Grabar firmware en la radio</button>
+    </div>
+    <div id="fwInfo" class="muted" style="font-size:14px"></div>
   </div>
 
   <div class="card">
@@ -359,7 +379,8 @@ const FW = (() => {
   const DC = ['Off', 'Auto', 'On'];
   const NR = ['Off', 'Espectral', 'LMS', 'Notch'];
   const AGC = ['OFF', 'CST', 'LNG', 'SLW', 'MED', 'FST'];
-  const SOURCES = ['RTL-SDR', 'Hermes-Lite 2', 'MiriSDR', 'Pluto (red)', 'Pluto (USB)'];
+  const SOURCES = ['RTL-SDR', 'Hermes-Lite 2', 'MiriSDR', 'Pluto (red)', 'Pluto (USB)', 'LR2021 (SPI)'];
+  const REC_MODES = ['Actividad', 'Continuo'];
   const APPS = { 1: 'Receptor', 2: 'FT8', 3: 'DMR', 4: 'AIS', 5: 'TETRA', 6: 'ADS-B', 7: 'SCAN' };
   const MAP_BASE = ['Vectorial', 'OSM', 'OSM noche'];
   const PALETTES = ['Classic', 'Fire', 'Viridis', 'Grayscale', 'Turbo', 'Inferno', 'Magma', 'Plasma', 'GQRX',
@@ -372,7 +393,7 @@ const FW = (() => {
                  'CB', 'AIR', 'MARINE', 'PMR'];
   const MEM_COUNT = 128, MEM_SLOT = 24, MEM_PER_PAGE = 16;
   const INT32_MIN = -2147483648n;
-  return { MODES, STEPS, FILTERS, IF_MODES, DC, NR, AGC, SOURCES, APPS, MAP_BASE, PALETTES, TZ, BANDS,
+  return { MODES, STEPS, FILTERS, IF_MODES, DC, NR, AGC, SOURCES, REC_MODES, APPS, MAP_BASE, PALETTES, TZ, BANDS,
            MEM_COUNT, MEM_SLOT, MEM_PER_PAGE, INT32_MIN };
 })();
 
@@ -399,6 +420,14 @@ function decodeCfg(b) {
     flt_var_lo: dv.getUint16(20, true), flt_var_hi: dv.getUint16(22, true),
     remember_vfo: b[24], demod: b[25], step_idx: b[26], filter_idx: b[27], freq: dv.getUint32(28, true),
   };
+}
+
+/* compass.c cal_t: off[3], scale[2], north (float), reversed, calibrated (28 B with padding) */
+function decodeCompass(b) {
+  if (!b || b.length < 26) return null;
+  const dv = new DataView(b.buffer, b.byteOffset, b.length);
+  return { off: [0, 1, 2].map((i) => dv.getFloat32(i * 4, true)), scale: [dv.getFloat32(12, true), dv.getFloat32(16, true)],
+           north: dv.getFloat32(20, true), reversed: b[24], calibrated: b[25] };
 }
 
 /* memories.c: slots (mem_slot_t x 128), ext (app, vol), hzhi (bits 32..39 of the Hz) */
@@ -608,7 +637,7 @@ function settingsRows() {
     seen.add(ns + '/' + key);
     let val = '<span class="muted">sin guardar (valor por defecto)</span>';
     if (v !== undefined) {
-      const f = fmt(v), skip = typeof v === 'string' || EN[ns + '/' + key] || /pass|aiskey/.test(key);
+      const f = fmt(v), skip = typeof v === 'string' || EN[ns + '/' + key] || /pass|aiskey|webpin/.test(key);
       val = edHtml(ns, key, v) + (skip || f === String(v) ? '' : `<div class="hint">${f}</div>`);
     }
     rows.push({ ns, key, group, label, value: val });
@@ -677,10 +706,33 @@ function settingsRows() {
   add('ui', 'wf_n', 'Pantalla', 'Cascada (banda estrecha)', onOff);
   add('ui', 'wf_w', 'Pantalla', 'Cascada (WFM)', onOff);
   add('sdr', 'scrto', 'Energía', 'Apagado de pantalla', (v) => v ? v + ' s' : 'nunca');
-  add('sdr', 'sdlog', 'Energía', 'Registro en microSD', onOff);
+  add('sdr', 'sdlog', 'microSD', 'Registro TETRA / DMR / AIS / FT8', onOff);
+  add('sdr', 'recmode', 'microSD', 'Grabador de audio: modo', (v) => pick(FW.REC_MODES, v));
+  add('sdr', 'recmin', 'microSD', 'Grabador: minutos por fichero (continuo)', (v) => v + ' min');
+  add('sdr', 'tttones', 'TETRA', 'Tonos de llamada', onOff);
+  add('sdr', 'ttnolipr', 'TETRA', 'Ocultar peticiones de posición (LIP)', onOff);
+  add('sdr', 'ttfollow', 'TETRA', 'Seguir llamadas a su portadora', onOff);
+  add('sdr', 'ttroam', 'TETRA', 'Roaming', onOff);
+  add('sdr', 'ttpfxex', 'TETRA', 'Prefijos de grupo: excluir', (v) => esc(v));
+  add('sdr', 'ttpfxonly', 'TETRA', 'Prefijos de grupo: solo estos', (v) => esc(v));
+  add('sdr', 'ttpfxprio', 'TETRA', 'Prefijos de grupo: prioridad (en orden)', (v) => esc(v));
+  add('sdr', 'gpsclk', 'GPS y brújula', 'GPS pone el reloj', onOff);
+  add('sdr', 'gpsgrid', 'GPS y brújula', 'Locator desde la posición GPS', onOff);
+  {
+    const c = decodeCompass(it('compass', 'cal'));
+    seen.add('compass/cal');
+    rows.push({ ns: 'compass', key: 'cal', group: 'GPS y brújula', label: 'Calibración de la brújula',
+      value: c ? `${c.calibrated ? 'Calibrada' : 'Sin calibrar'}, norte ${c.north.toFixed(1)}°, ${c.reversed ? 'sentido invertido' : 'sentido normal'}`
+        + `<div class="hint mono">offset ${c.off.map((x) => x.toFixed(1)).join(' / ')} · escala ${c.scale.map((x) => x.toFixed(3)).join(' / ')}</div>`
+        : (it('compass', 'cal') ? `<span class="mono">${hex(it('compass', 'cal'))}</span>` : '<span class="muted">sin guardar</span>') });
+  }
   add('wifi', 'on', 'Red', 'Wi-Fi', onOff);
   add('wifi', 'ssid', 'Red', 'SSID', (v) => esc(v));
   add('wifi', 'pass', 'Red', 'Contraseña Wi-Fi', secret);
+  add('sdr', 'webfiles', 'Red', 'Servidor web de la microSD', onOff);
+  add('sdr', 'webctl', 'Red', 'Control de la radio por web (/radio)', onOff);
+  add('sdr', 'webpin', 'Red', 'PIN del control web', (v) => secret(String(v).padStart(6, '0')));
+  add('sdr', 'otaurl', 'Firmware', 'URL de actualización (OTA)', (v) => esc(v));
   add('sdr_net', 'ipcfg', 'Red', 'Ethernet', (b) => b.length >= 16
     ? (b[1] ? `IP fija ${ipStr(b, 4)} / ${ipStr(b, 8)}, puerta ${ipStr(b, 12)}` : `DHCP (fija guardada: ${ipStr(b, 4)})`)
     : hex(b));
@@ -720,7 +772,7 @@ function edHtml(ns, key, v, noEnum) {
   const k = ns + '/' + key, d = `data-e="item" data-k="${esc(k)}"`;
   if (EN[k] && !noEnum) return `<select ${d}>${(v >= EN[k].length ? [...EN[k], `? (${v})`] : EN[k]).map((n, i) => `<option value="${i}"${i === Number(v) ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select>`;
   if (v instanceof Uint8Array) return v.length > 64 ? `<span class="mono muted">${v.length} B (se edita en Canales / Pila de bandas)</span>` : `<input ${d} class="mono wide" value="${hex(v, 64)}">`;
-  return `<input ${d} class="${typeof v === 'string' ? 'wide' : ''}" type="${/pass|aiskey/.test(key) ? 'password' : 'text'}" value="${esc(v)}">`;
+  return `<input ${d} class="${typeof v === 'string' ? 'wide' : ''}" type="${/pass|aiskey|webpin/.test(key) ? 'password' : 'text'}" value="${esc(v)}">`;
 }
 function parseVal(type, s) {
   if (type === 'str') { if (new TextEncoder().encode(s).length > 3999) throw new Error('Cadena demasiado larga'); return s; }
@@ -946,6 +998,144 @@ $('btnGen').addEventListener('click', () => {
   } catch (e) { setStatus('Error: ' + e.message, true); }
 });
 
+/* ---- escritura con esptool-js (NVS y firmware) ------------------------------- */
+/* esptool-js >= 0.5 exige un Uint8Array en fileArray[].data; las versiones antiguas pedían una cadena binaria.
+   Se prueba primero Uint8Array; si la librería rechaza el tipo (lo hace antes de borrar nada), se reintenta con cadena. */
+async function flashParts(loader, parts, prog) {
+  const go = (conv) => loader.writeFlash({ fileArray: parts.map((p) => ({ data: conv(p.data), address: p.address })),
+    flashSize: 'keep', flashMode: 'keep', flashFreq: 'keep', eraseAll: false, compress: true,
+    reportProgress: (i, written, total) => { prog.max = total; prog.value = written; setStatus(`Grabando ${i + 1} de ${parts.length}: ${Math.round(100 * written / total)} %`); } });
+  try { await go((d) => Uint8Array.from(d)); }
+  catch (e) {
+    if (!/must be a/i.test(e && e.message ? e.message : String(e))) throw e;
+    log('esptool-js pide otro tipo de dato; reintentando con cadena binaria.');
+    await go((d) => (loader.ui8ToBstr ? loader.ui8ToBstr(d) : Array.from(d, (b) => String.fromCharCode(b)).join('')));
+  }
+}
+
+/* ---- firmware ------------------------------------------------------------------ */
+/* Imagen de app de ESP-IDF: cabecera 24 B + segmento 8 B, esp_app_desc_t (256 B: versión en +16, hora +80,
+   fecha +96) y detrás sdr_board_desc_t de ota_update.c: "SDRB" y la etiqueta de placa (28 B). */
+const FW_CHIP_P4 = 18;
+function appInfo(b, o) {
+  if (b.length < o + 320 || b[o] !== 0xE9) return null;
+  const txt = (a, n) => { const s = b.subarray(o + a, o + a + n), z = s.indexOf(0); return new TextDecoder().decode(z < 0 ? s : s.subarray(0, z)); };
+  return { chip: b[o + 12] | (b[o + 13] << 8), version: txt(48, 32), time: txt(112, 16), date: txt(128, 16),
+           tag: txt(288, 4) === 'SDRB' ? txt(292, 28) : '' };
+}
+function fwAnalyze(b) {
+  if (b.length > 0x20000 && b[0x8000] === 0xAA && b[0x8001] === 0x50 && b[0x2000] === 0xE9) {
+    const t = b.subarray(0x8000, 0x8C00), ota0 = NVS.findPartition(t, 0, 0x10);
+    if (!ota0) throw new Error('La tabla de particiones del fichero no tiene ota_0: no es una imagen de este firmware.');
+    const app = appInfo(b, ota0.offset);
+    if (!app) throw new Error('No hay firmware en ota_0 dentro del fichero.');
+    return { kind: 'full', app, ota0, nvs: NVS.findPartition(t, 1, 2), otadata: NVS.findPartition(t, 1, 0) };
+  }
+  const app = appInfo(b, 0);
+  if (!app) throw new Error('No es una imagen de firmware (ni …_full.bin ni …_app.bin).');
+  if (b.length > 0x8000 && b[0x8000] === 0xAA) throw new Error('Formato raro: parece una imagen completa sin cargador.');
+  return { kind: 'app', app };
+}
+/* otadata: dos esp_ota_select_entry_t (ota_seq u32, label[20], state u32, crc u32) en sectores de 4 KB;
+   la de mayor secuencia válida manda, ranura = (seq - 1) % 2. Vacía: ota_0. */
+function activeSlot(od) {
+  let best = 0;
+  for (const o of [0, 0x1000]) {
+    if (od.length < o + 32) continue;
+    const dv = new DataView(od.buffer, od.byteOffset + o, 32), seq = dv.getUint32(0, true);
+    if (seq === 0 || seq === 0xFFFFFFFF || dv.getUint32(28, true) !== NVS.crc32(od.subarray(o, o + 4), 0xFFFFFFFF)) continue;
+    if (seq > best) best = seq;
+  }
+  return best ? (best - 1) % 2 : 0;
+}
+const fwDesc = (a) => `${a.tag || 'sin etiqueta de placa'} · ${a.version}${a.date ? ' · ' + a.date + ' ' + a.time : ''}`;
+const fw = { bin: null, info: null, name: '' };
+$('fwIn').addEventListener('change', async (ev) => {
+  const f = ev.target.files[0]; ev.target.value = '';
+  if (!f) return;
+  try {
+    const b = new Uint8Array(await f.arrayBuffer()), info = fwAnalyze(b);
+    if (info.app.chip !== FW_CHIP_P4) throw new Error(`El firmware es para otro chip (id ${info.app.chip}), no ESP32-P4.`);
+    Object.assign(fw, { bin: b, info, name: f.name });
+    $('fwInfo').innerHTML = `<b>${esc(f.name)}</b> (${(b.length / 1048576).toFixed(2)} MB): ` +
+      (info.kind === 'full' ? 'imagen completa, se graba en 0x0' : `solo firmware, se graba en ota_0`) + `<br>${esc(fwDesc(info.app))}`;
+    $('fwKeepL').style.opacity = info.kind === 'full' ? '' : '.5'; $('fwKeep').disabled = info.kind !== 'full';
+    $('fwWrite').disabled = !('serial' in navigator);
+    setStatus(`Firmware ${f.name} listo para grabar.`);
+  } catch (e) { fw.bin = null; $('fwWrite').disabled = true; $('fwInfo').textContent = ''; setStatus('Error: ' + e.message, true); }
+});
+$('fwWrite').addEventListener('click', async () => {
+  let transport = null, loader = null, writing = false;
+  const btn = $('fwWrite'), prog = $('prog'), { bin, info } = fw;
+  if (!bin) return;
+  btn.disabled = true;
+  try {
+    const port = await navigator.serial.requestPort();
+    transport = new Transport(port, false);
+    loader = new ESPLoader({ transport, baudrate: 921600, terminal: term });
+    setStatus('Conectando con el cargador del chip…');
+    const chip = await loader.main();
+    log('Chip: ' + chip);
+    if (!/P4/i.test(chip)) throw new Error(`La radio es un ${chip}, no un ESP32-P4.`);
+    const table = new Uint8Array(await loader.readFlash(0x8000, 0xC00));
+    const rOta = [NVS.findPartition(table, 0, 0x10), NVS.findPartition(table, 0, 0x11)], rOd = NVS.findPartition(table, 1, 0), rNvs = NVS.findPartition(table, 1, 2);
+    /* lo que lleva ahora la radio */
+    let now = 'desconocido';
+    if (rOta[0] && rOd) {
+      const slot = activeSlot(new Uint8Array(await loader.readFlash(rOd.offset, rOd.size)));
+      const a = rOta[slot] && appInfo(new Uint8Array(await loader.readFlash(rOta[slot].offset, 0x200)), 0);
+      if (a) now = `${fwDesc(a)} (ota_${slot})`;
+      if (a && a.tag && info.app.tag && a.tag !== info.app.tag) now += `\n\n¡ATENCIÓN! La placa del fichero (${info.app.tag}) NO es la de la radio (${a.tag}).`;
+    } else now = 'tabla de particiones antigua (sin OTA)';
+    log('En la radio: ' + now);
+    const parts = [];
+    let what;
+    if (info.kind === 'app') {
+      if (!rOta[0] || !rOd) throw new Error('La radio no tiene la tabla de particiones OTA: graba primero el …_full.bin (borra los ajustes; haz antes una copia con «Leer de la radio»).');
+      if (bin.length > rOta[0].size) throw new Error(`El firmware (${bin.length} B) no cabe en ota_0 (${rOta[0].size} B).`);
+      parts.push({ data: bin, address: rOta[0].offset }, { data: new Uint8Array(rOd.size).fill(0xFF), address: rOd.offset });
+      what = `firmware en ota_0 (0x${rOta[0].offset.toString(16)}) y otadata borrada; los ajustes no se tocan`;
+    } else {
+      let keep = $('fwKeep').checked;
+      if (keep && !(rNvs && info.nvs && rNvs.offset === info.nvs.offset && rNvs.size === info.nvs.size)) {
+        if (!confirm('La NVS del fichero no está donde la de la radio (cambia la tabla de particiones): no se pueden conservar los ajustes.\n\nAceptar = grabar igualmente y BORRAR los ajustes\nCancelar = no grabar')) { setStatus('Grabación cancelada.'); return; }
+        keep = false;
+      }
+      if (keep) {
+        parts.push({ data: bin.subarray(0, info.nvs.offset), address: 0 });
+        if (bin.length > info.nvs.offset + info.nvs.size) parts.push({ data: bin.subarray(info.nvs.offset + info.nvs.size), address: info.nvs.offset + info.nvs.size });
+        what = 'imagen completa en 0x0 sin tocar la NVS: los ajustes se conservan';
+      } else {
+        if (rNvs) {
+          prog.classList.remove('hidden'); prog.max = rNvs.size; prog.value = 0; setStatus('Leyendo la NVS actual para la copia…');
+          const cur = new Uint8Array(await loader.readFlash(rNvs.offset, rNvs.size, (_p, got) => { prog.value = got; }));
+          if (confirm('La imagen completa BORRA los ajustes y memorias.\n\n¿Descargar antes una copia de la NVS actual (nvs-backup-….bin)?')) { download(`nvs-backup-${stamp()}.bin`, cur, 'application/octet-stream'); log('Copia de seguridad descargada.'); }
+        }
+        parts.push({ data: bin, address: 0 });
+        what = 'imagen completa en 0x0: SE BORRAN los ajustes y memorias';
+      }
+    }
+    if (!confirm(`Radio (${chip}): ${now}\n\nNuevo: ${fwDesc(info.app)}\nSe graba: ${what}.\n\n¿Grabar ahora?`)) { setStatus('Grabación cancelada. La radio no se ha modificado.'); return; }
+    prog.classList.remove('hidden'); prog.value = 0; writing = true;
+    await flashParts(loader, parts, prog);
+    /* comprobación rápida: la cabecera del firmware grabado */
+    const at = info.kind === 'app' ? rOta[0].offset : info.ota0.offset;
+    const back = appInfo(new Uint8Array(await loader.readFlash(at, 0x200)), 0);
+    if (!back || back.version !== info.app.version || back.tag !== info.app.tag) throw new Error('Verificación fallida: la cabecera leída no coincide con el fichero.');
+    writing = false;
+    setStatus(`Firmware grabado (${fwDesc(info.app)}). La radio se reinicia.`);
+    log('Grabado: ' + what);
+  } catch (e) {
+    console.error(e);
+    setStatus('Error: ' + (e && e.message ? e.message : e) + (writing ? ' — la grabación pudo quedar a medias: vuelve a grabar antes de desconectar.' : ''), true);
+    log('ERROR ' + (e && e.stack ? e.stack : e));
+  } finally {
+    prog.classList.add('hidden');
+    await resetRadio(transport);
+    btn.disabled = !(fw.bin && 'serial' in navigator);
+  }
+});
+
 /* ---- grabar en la radio ------------------------------------------------------ */
 $('btnWrite').addEventListener('click', async () => {
   let transport = null, loader = null, writing = false;
@@ -972,16 +1162,7 @@ $('btnWrite').addEventListener('click', async () => {
       setStatus('Grabación cancelada. La radio no se ha modificado.'); return;
     }
     setStatus('Grabando la NVS…'); writing = true; prog.max = bin.length; prog.value = 0;
-    /* esptool-js >= 0.5 exige un Uint8Array en fileArray[].data; las versiones antiguas pedían una cadena binaria.
-       Se prueba primero Uint8Array; si la librería rechaza el tipo (lo hace antes de borrar nada), se reintenta con cadena. */
-    const flash = (data) => loader.writeFlash({ fileArray: [{ data, address: part.offset }], flashSize: 'keep', flashMode: 'keep', flashFreq: 'keep',
-      eraseAll: false, compress: true, reportProgress: (_i, written, total) => { prog.max = total; prog.value = written; } });
-    try { await flash(Uint8Array.from(bin)); }
-    catch (e) {
-      if (!/must be a/i.test(e && e.message ? e.message : String(e))) throw e;
-      log('esptool-js pide otro tipo de dato; reintentando con cadena binaria.');
-      await flash(loader.ui8ToBstr ? loader.ui8ToBstr(bin) : Array.from(bin, (b) => String.fromCharCode(b)).join(''));
-    }
+    await flashParts(loader, [{ data: bin, address: part.offset }], prog);
     setStatus('Verificando lo grabado…'); prog.max = part.size; prog.value = 0;
     const back = new Uint8Array(await loader.readFlash(part.offset, part.size, (_p, got) => { prog.value = got; }));
     if (back.some((b, i) => b !== bin[i])) throw new Error('Verificación fallida: lo leído de la radio no coincide con lo grabado.');
