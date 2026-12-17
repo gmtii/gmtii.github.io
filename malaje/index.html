@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<!--
+SPDX-License-Identifier: GPL-3.0-or-later
+
+Graba el firmware de la Malahit DSP1 (STM32H743, 2 MB) por USB DFU desde Chrome o
+Edge (WebUSB), y hace copia de seguridad de toda la flash.
+
+Por qué no dfu-util ni WebDFU: borran sector a sector antes de escribir, y el
+bootloader DFU de la ROM de este chip se cuelga borrando cualquier sector del
+banco 2 de la flash (0x08100000 en adelante). Su borrado completo (mass erase) sí
+funciona, aunque tarda unos 6 s. Así que, en DfuSe (ST AN3156) a mano, como
+tools/dfu_flash.c del firmware:
+
+  borrado completo -> escritura en bloques de 1 KB desde 0x08000000 (sin borrar
+  sectores) -> relectura y comparación -> arranque del firmware nuevo
+
+Los ajustes y las memorias de la radio están en la FRAM, no en la flash: el
+borrado completo no los toca.
+
+WebUSB necesita una página segura (https o localhost).
+-->
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Malahit DSP1: firmware por USB DFU</title>
+<style>
+  :root {
+    --bg: #f6f6f4; --fg: #1d1d1b; --muted: #6b6b66; --line: #d9d8d2;
+    --panel: #ffffff; --accent: #2a6f97; --bad: #b3261e; --ok: #2e7d32;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1b1c1e; --fg: #e8e6e1; --muted: #9a9890; --line: #3a3b3e;
+      --panel: #242528; --accent: #7fb7d8; --bad: #f2b8b5; --ok: #8bc78f;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 system-ui, sans-serif; color: var(--fg); background: var(--bg); }
+  header {
+    display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+    padding: 10px 14px; border-bottom: 1px solid var(--line); background: var(--panel);
+  }
+  header h1 { font-size: 16px; margin: 0 12px 0 0; }
+  #status { flex: 1 1 260px; color: var(--muted); }
+  button, input {
+    font: inherit; color: inherit; background: var(--panel);
+    border: 1px solid var(--line); border-radius: 6px; padding: 5px 10px;
+  }
+  button { cursor: pointer; }
+  button.primary { border-color: var(--accent); color: var(--accent); }
+  button:disabled { opacity: .45; cursor: default; }
+  main { max-width: 760px; padding: 14px; display: grid; gap: 14px; }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; }
+  section h2 { font-size: 14px; margin: 0 0 8px; }
+  ol { margin: 0; padding-left: 20px; }
+  li { margin: 2px 0; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
+  .hint { color: var(--muted); margin-top: 6px; }
+  .bad { color: var(--bad); }
+  .ok { color: var(--ok); }
+  progress { width: 100%; height: 14px; margin-top: 10px; }
+  #log {
+    height: 180px; overflow: auto; white-space: pre-wrap; margin: 0;
+    font: 12px/1.35 ui-monospace, monospace; color: var(--muted);
+  }
+  code { font: 12px ui-monospace, monospace; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Malahit DSP1 · firmware por USB</h1>
+  <button id="b-connect" class="primary">Conectar</button>
+  <span id="status">Sin conectar</span>
+</header>
+<main>
+  <section>
+    <h2>Antes de empezar</h2>
+    <ol>
+      <li>Radio apagada y conectada por USB al ordenador.</li>
+      <li>Mantén pulsado el <b>mando de volumen</b> y enciende la radio: la pantalla queda
+          apagada, está en modo DFU (dispositivo USB <code>0483:df11</code>).</li>
+      <li>Pulsa <b>Conectar</b> y elige «DFU in FS Mode» (STM32 BOOTLOADER).</li>
+    </ol>
+    <div class="hint">Chrome o Edge. En Windows el dispositivo DFU necesita el driver
+      WinUSB (si no aparece o no conecta: Zadig, «STM32 BOOTLOADER», WinUSB).</div>
+  </section>
+
+  <section>
+    <h2>Copia de seguridad</h2>
+    <div>Lee los 2 MB de la flash a un archivo (unos segundos). Recomendable antes de grabar
+      otro firmware por primera vez.</div>
+    <div class="row"><button id="b-backup" disabled>Guardar copia (2 MB)</button></div>
+  </section>
+
+  <section>
+    <h2>Grabar firmware</h2>
+    <div>Un <code>.bin</code> de hasta 2 MB que empiece en 0x08000000. Se borra toda la flash
+      (unos 6 s), se escribe (algo más de 1 minuto), se comprueba y la radio arranca con él.
+      Los ajustes y memorias (en la FRAM) se conservan.</div>
+    <div class="row">
+      <input id="f-bin" type="file" accept=".bin">
+      <button id="b-flash" class="primary" disabled>Grabar</button>
+    </div>
+    <div id="file-hint" class="hint"></div>
+    <progress id="prog" max="100" value="0"></progress>
+    <div class="hint bad">No desconectes ni apagues la radio mientras graba. Si algo falla, la
+      radio sigue pudiendo entrar en DFU con el mando de volumen: vuelve a grabar.</div>
+  </section>
+
+  <section>
+    <h2>Registro</h2>
+    <pre id="log"></pre>
+  </section>
+</main>
+
+<script>
+'use strict';
+const VID = 0x0483, PID = 0xdf11;
+const BASE = 0x08000000, FLASH_SIZE = 2 * 1024 * 1024, XFER = 1024;
+const DNLOAD = 1, UPLOAD = 2, GETSTATUS = 3, CLRSTATUS = 4, ABORT = 6;
+const S_IDLE = 2, S_DNBUSY = 4, S_DNLOAD_IDLE = 5, S_MANIFEST = 7, S_ERROR = 10;
+
+const $ = id => document.getElementById(id);
+let dev = null, busy = false, image = null;
+
+function log(t, cls) {
+  const l = $('log');
+  const s = document.createElement('span');
+  if (cls) s.className = cls;
+  s.textContent = t + '\n';
+  l.appendChild(s);
+  l.scrollTop = l.scrollHeight;
+}
+function status(t, cls) { const s = $('status'); s.textContent = t; s.className = cls || ''; }
+function buttons() {
+  $('b-backup').disabled = !dev || busy;
+  $('b-flash').disabled = !dev || busy || !image;
+  $('b-connect').disabled = busy;
+  $('f-bin').disabled = busy;
+}
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const hex = v => '0x' + (v >>> 0).toString(16).padStart(8, '0');
+
+/* ---- DfuSe */
+function setup(request, value) {
+  return { requestType: 'class', recipient: 'interface', request, value, index: 0 };
+}
+async function out(request, value, data) {
+  const r = await dev.controlTransferOut(setup(request, value), data);
+  if (r.status !== 'ok') throw new Error('USB ' + r.status + ' (petición ' + request + ')');
+}
+async function getStatus() {
+  const r = await dev.controlTransferIn(setup(GETSTATUS, 0), 6);
+  if (r.status !== 'ok' || r.data.byteLength < 6) throw new Error('GETSTATUS ' + r.status);
+  const d = r.data;
+  return { status: d.getUint8(0), poll: d.getUint8(1) | d.getUint8(2) << 8 | d.getUint8(3) << 16, state: d.getUint8(4) };
+}
+/* after a download: until idle again (the mass erase keeps it busy for seconds) */
+async function waitIdle(what, maxMs) {
+  const t0 = performance.now();
+  for (;;) {
+    let s;
+    try { s = await getStatus(); }
+    catch (e) { s = null; }                       /* busy erasing: ask again */
+    if (s) {
+      if (s.status) throw new Error(what + ': estado DFU ' + s.status + ' (estado ' + s.state + ')');
+      if (s.state === S_DNLOAD_IDLE || s.state === S_IDLE || s.state === S_MANIFEST) return;
+      if (s.state === S_ERROR) throw new Error(what + ': dfuERROR');
+      await sleep(s.poll || 5);
+    } else await sleep(200);
+    if (performance.now() - t0 > maxMs) throw new Error(what + ': sin respuesta en ' + (maxMs / 1000) + ' s');
+  }
+}
+async function toIdle() {
+  try {
+    const s = await getStatus();
+    if (s.state === S_ERROR) await out(CLRSTATUS, 0);
+  } catch (e) { /* stalled: abort below clears it */ }
+  try { await out(ABORT, 0); } catch (e) {}
+  try { await getStatus(); } catch (e) {}
+}
+async function setAddress(a) {
+  await out(DNLOAD, 0, new Uint8Array([0x21, a & 255, a >>> 8 & 255, a >>> 16 & 255, a >>> 24 & 255]));
+  await waitIdle('dirección', 10000);
+}
+async function readFlash(n, progress) {
+  await toIdle();
+  await setAddress(BASE);
+  await toIdle();                                 /* UPLOAD starts from dfuIDLE */
+  const buf = new Uint8Array(n);
+  const blocks = Math.ceil(n / XFER);
+  for (let b = 0; b < blocks; b++) {
+    const r = await dev.controlTransferIn(setup(UPLOAD, 2 + b), XFER);
+    if (r.status !== 'ok' || r.data.byteLength !== XFER) throw new Error('lectura en el bloque ' + b);
+    const k = Math.min(XFER, n - b * XFER);
+    buf.set(new Uint8Array(r.data.buffer, r.data.byteOffset, k), b * XFER);
+    if (progress && (b % 32 === 0 || b === blocks - 1)) progress((b + 1) / blocks);
+  }
+  await toIdle();
+  return buf;
+}
+
+/* ---- connect */
+$('b-connect').onclick = async () => {
+  if (!navigator.usb) { status('Este navegador no tiene WebUSB: usa Chrome o Edge', 'bad'); return; }
+  try {
+    const d = await navigator.usb.requestDevice({ filters: [{ vendorId: VID, productId: PID }] });
+    await d.open();
+    if (!d.configuration) await d.selectConfiguration(1);
+    await d.claimInterface(0);
+    await d.selectAlternateInterface(0, 0);
+    const alt = d.configuration.interfaces[0].alternates.find(a => a.alternateSetting === 0);
+    const name = alt && alt.interfaceName || '';
+    dev = d;
+    await toIdle();
+    log('Conectado: ' + (d.productName || 'DFU') + ' ' + (d.serialNumber || '') + (name ? ' · ' + name.trim() : ''));
+    if (name && !/0x08000000\/16\*128K/.test(name))
+      log('Aviso: la flash no se anuncia como 2 MB (16×128 KB): ' + name, 'bad');
+    status('Conectado en modo DFU', 'ok');
+  } catch (e) {
+    dev = null;
+    status('No conectado: ' + e.message, 'bad');
+  }
+  buttons();
+};
+navigator.usb && navigator.usb.addEventListener('disconnect', e => {
+  if (dev && e.device === dev) { dev = null; if (!busy) status('Desconectado'); buttons(); }
+});
+
+/* ---- backup */
+$('b-backup').onclick = async () => {
+  busy = true; buttons();
+  try {
+    status('Leyendo la flash...');
+    log('Copia de seguridad: leyendo 2 MB');
+    const t0 = performance.now();
+    const data = await readFlash(FLASH_SIZE, f => { $('prog').value = f * 100; });
+    log('Leído en ' + ((performance.now() - t0) / 1000).toFixed(1) + ' s');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([data], { type: 'application/octet-stream' }));
+    const t = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '');
+    a.download = 'malahit-flash-' + t + '.bin';
+    a.click();
+    URL.revokeObjectURL(a.href);
+    status('Copia guardada (' + a.download + ')', 'ok');
+  } catch (e) {
+    log('Error: ' + e.message, 'bad'); status('Error en la copia: ' + e.message, 'bad');
+  }
+  busy = false; buttons();
+};
+
+/* ---- the file: an STM32 image at 0x08000000 (stack pointer in RAM, reset vector in flash) */
+$('f-bin').onchange = async () => {
+  image = null;
+  const f = $('f-bin').files[0];
+  const h = $('file-hint');
+  h.className = 'hint';
+  if (f) {
+    const b = new Uint8Array(await f.arrayBuffer());
+    const w = new DataView(b.buffer);
+    let why = '';
+    if (b.length < 1024 || b.length > FLASH_SIZE) why = 'tamaño ' + b.length + ' bytes (1 KB a 2 MB)';
+    else {
+      const sp = w.getUint32(0, true), rv = w.getUint32(4, true);
+      const ramOk = (sp >= 0x20000000 && sp <= 0x20020000) || (sp >= 0x24000000 && sp <= 0x24080000);
+      if (!ramOk || !(rv & 1) || rv < BASE || rv >= BASE + FLASH_SIZE)
+        why = 'no parece un firmware para 0x08000000 (pila ' + hex(sp) + ', reset ' + hex(rv) + ')';
+    }
+    if (why) { h.textContent = f.name + ': ' + why; h.className = 'hint bad'; }
+    else {
+      image = b;
+      h.textContent = f.name + ': ' + (b.length / 1024).toFixed(0) + ' KB' +
+        (b.length > 1024 * 1024 ? ' (usa los dos bancos de la flash)' : '');
+    }
+  } else h.textContent = '';
+  buttons();
+};
+
+/* ---- flash */
+$('b-flash').onclick = async () => {
+  if (!image) return;
+  busy = true; buttons();
+  const n = image.length, blocks = Math.ceil(n / XFER);
+  try {
+    status('Borrando toda la flash...');
+    log('Borrado completo (los dos bancos)');
+    let t0 = performance.now();
+    $('prog').value = 0;
+    await toIdle();
+    await out(DNLOAD, 0, new Uint8Array([0x41]));
+    await waitIdle('borrado', 120000);
+    log('Borrado en ' + ((performance.now() - t0) / 1000).toFixed(1) + ' s');
+
+    status('Escribiendo...');
+    t0 = performance.now();
+    await setAddress(BASE);
+    const buf = new Uint8Array(XFER);
+    for (let b = 0; b < blocks; b++) {
+      const k = Math.min(XFER, n - b * XFER);
+      buf.fill(0xff);
+      buf.set(image.subarray(b * XFER, b * XFER + k));
+      await out(DNLOAD, 2 + b, buf);
+      await waitIdle('escritura en ' + hex(BASE + b * XFER), 10000);
+      if (b % 16 === 0 || b === blocks - 1) $('prog').value = (b + 1) * 90 / blocks;
+    }
+    log('Escritos ' + n + ' bytes en ' + ((performance.now() - t0) / 1000).toFixed(1) + ' s');
+
+    status('Comprobando...');
+    t0 = performance.now();
+    const back = await readFlash(n, f => { $('prog').value = 90 + f * 10; });
+    for (let i = 0; i < n; i++)
+      if (back[i] !== image[i]) throw new Error('la comprobación falla en ' + hex(BASE + i));
+    log('Comprobado en ' + ((performance.now() - t0) / 1000).toFixed(1) + ' s', 'ok');
+
+    await setAddress(BASE);                       /* DfuSe leave: address, empty download, status */
+    try { await out(DNLOAD, 2, new Uint8Array(0)); await getStatus(); } catch (e) { /* it restarts here */ }
+    log('Hecho: la radio arranca con el firmware nuevo', 'ok');
+    status('Firmware grabado y comprobado', 'ok');
+    $('prog').value = 100;
+    dev = null;
+  } catch (e) {
+    log('Error: ' + e.message, 'bad');
+    status('Error: ' + e.message + ' (vuelve a entrar en DFU y graba de nuevo)', 'bad');
+  }
+  busy = false; buttons();
+};
+buttons();
+</script>
+</body>
+</html>

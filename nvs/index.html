@@ -107,6 +107,11 @@ label.inline { color: var(--text2); font-size: 14px; display: inline-flex; gap: 
     <label class="filebtn btn-green" id="chImpL" style="opacity:.5">Importar memorias CSV (CHIRP)<input type="file" id="chImp" accept=".csv,text/csv,text/plain" disabled></label>
     <button id="btnGen" class="btn-lime" disabled>Generar .bin editado</button>
     <button id="btnWrite" class="primary" disabled>Grabar en la radio (USB)</button>
+    <label class="inline" title="Velocidad del puerto serie tras cargar el stub. El USB nativo del P4 (USB Serial/JTAG) va igual a cualquier velocidad; cuenta con conversores CH340 / CP210x. Si falla, baja la velocidad.">Velocidad
+      <select id="baud">
+        <option value="115200">115200</option><option value="230400">230400</option><option value="460800">460800</option>
+        <option value="921600" selected>921600</option><option value="1500000">1500000</option><option value="2000000">2000000</option><option value="3000000">3000000</option>
+      </select> bps</label>
   </div>
   <div class="actions">
     <progress id="prog" class="hidden" max="1" value="0"></progress>
@@ -488,6 +493,11 @@ if (!('serial' in navigator)) { $('btnRead').disabled = true; $('serialNote').cl
 /* ---- reading ------------------------------------------------------------- */
 const term = { clean() {}, writeLine: (t) => log(t), write: (t) => log(t) };
 
+/* velocidad del puerto tras el stub (esptool-js conecta a 115200 y luego cambia); se recuerda en el navegador */
+try { const b = localStorage.getItem('nvsBaud'); if (b && $('baud').querySelector(`option[value="${b}"]`)) $('baud').value = b; } catch (e) { /* sin localStorage */ }
+$('baud').addEventListener('change', () => { try { localStorage.setItem('nvsBaud', $('baud').value); } catch (e) { /* sin localStorage */ } });
+function baud() { const b = +$('baud').value; log(`Velocidad: ${b} bps`); return b; }
+
 /* Reinicia la radio en modo normal y cierra el puerto. El loader.after('hard_reset') de esptool-js 0.7.0
    solo baja RTS (no lo sube antes), así que tras leer/grabar el chip se quedaba en el cargador.
    Secuencia de esptool.py: DTR=0 (IO0 libre, arranque normal), RTS=1 (EN a nivel bajo), espera, RTS=0. */
@@ -511,7 +521,7 @@ $('btnRead').addEventListener('click', async () => {
   try {
     const port = await navigator.serial.requestPort();
     transport = new Transport(port, false);
-    loader = new ESPLoader({ transport, baudrate: 921600, terminal: term });
+    loader = new ESPLoader({ transport, baudrate: baud(), terminal: term });
     setStatus('Conectando con el cargador del chip…');
     const chip = await loader.main();
     log('Chip: ' + chip);
@@ -1072,7 +1082,7 @@ $('fwWrite').addEventListener('click', async () => {
   try {
     const port = await navigator.serial.requestPort();
     transport = new Transport(port, false);
-    loader = new ESPLoader({ transport, baudrate: 921600, terminal: term });
+    loader = new ESPLoader({ transport, baudrate: baud(), terminal: term });
     setStatus('Conectando con el cargador del chip…');
     const chip = await loader.main();
     log('Chip: ' + chip);
@@ -1145,7 +1155,7 @@ $('btnWrite').addEventListener('click', async () => {
     const { bin, chk } = makeEdited();                       /* lo que se grabe ya está validado */
     const port = await navigator.serial.requestPort();
     transport = new Transport(port, false);
-    loader = new ESPLoader({ transport, baudrate: 921600, terminal: term });
+    loader = new ESPLoader({ transport, baudrate: baud(), terminal: term });
     setStatus('Conectando con el cargador del chip…');
     const chip = await loader.main();
     log('Chip: ' + chip);
