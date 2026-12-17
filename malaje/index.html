@@ -104,8 +104,10 @@ WebUSB necesita una página segura (https o localhost).
     </div>
     <div id="file-hint" class="hint"></div>
     <progress id="prog" max="100" value="0"></progress>
-    <div class="hint bad">No desconectes ni apagues la radio mientras graba. Si algo falla, la
-      radio sigue pudiendo entrar en DFU con el mando de volumen: vuelve a grabar.</div>
+    <div class="hint bad">No desconectes ni apagues la radio mientras graba, ni aunque salga un
+      error: lo primero que se hace es borrar toda la flash, y sin firmware la radio ya no entra en
+      DFU con el mando de volumen (solo con ST-Link o los puentes JP1 y JP3, BOOT0). Mientras siga
+      encendida y conectada, sigue en DFU: pulsa Grabar otra vez.</div>
   </section>
 
   <section>
@@ -159,10 +161,14 @@ async function getStatus() {
 /* after a download: until idle again (the mass erase keeps it busy for seconds) */
 async function waitIdle(what, maxMs) {
   const t0 = performance.now();
+  waitIdle.err = false;
   for (;;) {
     let s;
     try { s = await getStatus(); }
-    catch (e) { s = null; }                       /* busy erasing: ask again */
+    catch (e) {                                   /* busy: ask again */
+      s = null;
+      if (!waitIdle.err) { waitIdle.err = true; log('(' + what + ': ' + e.message + ', reintentando)'); }
+    }
     if (s) {
       if (s.status) throw new Error(what + ': estado DFU ' + s.status + ' (estado ' + s.state + ')');
       if (s.state === S_DNLOAD_IDLE || s.state === S_IDLE || s.state === S_MANIFEST) return;
@@ -289,7 +295,16 @@ $('b-flash').onclick = async () => {
     $('prog').value = 0;
     await toIdle();
     await out(DNLOAD, 0, new Uint8Array([0x41]));
-    await waitIdle('borrado', 120000);
+    /* The first GETSTATUS starts the erase (the ROM answers dfuDNBUSY at once). Then
+     * nothing on the bus while it erases: a request sent to the busy ROM goes
+     * unanswered, and WebUSB, with no timeout of its own, can be left stuck on it
+     * (dfu-util / libusb get over it by timing out). */
+    let s0 = null;
+    try { s0 = await getStatus(); } catch (e) { log('(estado al empezar el borrado: ' + e.message + ')'); }
+    if (s0 && s0.status) throw new Error('borrado: estado DFU ' + s0.status + ' (estado ' + s0.state + ')');
+    const quiet = Math.max(15000, s0 && s0.poll ? s0.poll + 2000 : 0);
+    for (let t = 0; t < quiet; t += 250) { await sleep(250); $('prog').value = 5 * t / quiet; }
+    await waitIdle('borrado', 60000);
     log('Borrado en ' + ((performance.now() - t0) / 1000).toFixed(1) + ' s');
 
     status('Escribiendo...');
@@ -321,7 +336,10 @@ $('b-flash').onclick = async () => {
     dev = null;
   } catch (e) {
     log('Error: ' + e.message, 'bad');
-    status('Error: ' + e.message + ' (vuelve a entrar en DFU y graba de nuevo)', 'bad');
+    log('NO desconectes ni apagues la radio: sigue en DFU mientras tenga alimentación. ' +
+        'Pulsa Grabar otra vez (o Conectar y luego Grabar). La flash puede estar ya borrada: ' +
+        'apagada, la radio solo vuelve a DFU con ST-Link o con los puentes JP1 y JP3 (BOOT0).', 'bad');
+    status('Error: ' + e.message + ' — no desconectes la radio y pulsa Grabar otra vez', 'bad');
   }
   busy = false; buttons();
 };
