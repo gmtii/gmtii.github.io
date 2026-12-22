@@ -17,7 +17,12 @@ tools/dfu_flash.c del firmware:
 Los ajustes y las memorias de la radio están en la FRAM, no en la flash: el
 borrado completo no los toca.
 
-WebUSB necesita una página segura (https o localhost).
+Copia de la FRAM (ajustes, memorias y activaciones del firmware original): con la
+radio arrancada con Cooee SDR, por su consola USB (Web Serial), con la orden de solo
+lectura "fram ADDR" (32 bytes por línea), como tools/fram_backup.py del firmware:
+toda la FRAM dos veces, y el archivo solo si las dos lecturas coinciden.
+
+WebUSB y Web Serial necesitan una página segura (https o localhost).
 -->
 <html lang="es">
 <head>
@@ -94,6 +99,22 @@ WebUSB necesita una página segura (https o localhost).
   </section>
 
   <section>
+    <h2>Copia de la FRAM (ajustes y activaciones)</h2>
+    <div>La FRAM guarda los ajustes, las memorias y las activaciones del firmware original.
+      Esta copia se hace con la radio <b>arrancada con Cooee SDR</b> (no en DFU): lee toda la
+      FRAM dos veces por la consola USB y guarda el archivo solo si las dos lecturas coinciden
+      (unos minutos). No escribe nada en la radio.</div>
+    <div class="hint">Cooee solo escribe en su propia zona de la FRAM (0x4000) y solo si estaba
+      vacía: la copia se puede hacer en cualquier momento después de instalarlo, mejor nada más
+      arrancarlo por primera vez. Guarda el archivo en lugar seguro: lleva tus activaciones.</div>
+    <div class="row">
+      <button id="b-fram">Copiar FRAM</button>
+      <span class="hint">Elige el puerto «Cooee SDR log and console» (el primero de la radio).</span>
+    </div>
+    <progress id="prog-fram" max="100" value="0"></progress>
+  </section>
+
+  <section>
     <h2>Grabar firmware</h2>
     <div>Un <code>.bin</code> de hasta 2 MB que empiece en 0x08000000. Se borra toda la flash
       (unos 6 s), se escribe (algo más de 1 minuto), se comprueba y la radio arranca con él.
@@ -136,6 +157,7 @@ function log(t, cls) {
 }
 function status(t, cls) { const s = $('status'); s.textContent = t; s.className = cls || ''; }
 function buttons() {
+  $('b-fram').disabled = busy;
   $('b-backup').disabled = !dev || busy;
   $('b-flash').disabled = !dev || busy || !image;
   $('b-connect').disabled = busy;
@@ -372,6 +394,93 @@ $('b-flash').onclick = async () => {
         'Pulsa Grabar otra vez (o Conectar y luego Grabar). La flash puede estar ya borrada: ' +
         'apagada, la radio solo vuelve a DFU con ST-Link o con los puentes JP1 y JP3 (BOOT0).', 'bad');
     status('Error: ' + e.message + ' — no desconectes la radio y pulsa Grabar otra vez', 'bad');
+  }
+  busy = false; buttons();
+};
+/* ---- FRAM copy over Cooee's console (Web Serial) */
+const COOEE_VID = 0x1209, COOEE_PID = 0x0001, FRAM_MAX = 0x10000, FRAM_BLOCK = 32;
+const FRAM_LINE = /fram ([0-9a-f]{4}):((?: [0-9a-f]{2}){32})(.*)/;
+async function framCopy(port) {
+  await port.open({ baudRate: 115200 });
+  try { await port.setSignals({ dataTerminalReady: true }); } catch (e) {}   /* the radio talks once DTR is set */
+  const writer = port.writable.getWriter(), reader = port.readable.getReader();
+  const dec = new TextDecoder();
+  let rx = '', closed = false;
+  const pump = (async () => {
+    try { for (;;) { const { value, done } = await reader.read(); if (done) break; rx += dec.decode(value, { stream: true }); if (rx.length > 8192) rx = rx.slice(-4096); } }
+    catch (e) {} closed = true;
+  })();
+  const enc = new TextEncoder();
+  async function block(addr) {
+    for (let t = 0; t < 6; t++) {
+      if (closed) throw new Error('el puerto se cerró (¿radio desconectada?)');
+      rx = '';
+      await writer.write(enc.encode('fram 0x' + addr.toString(16).padStart(4, '0') + '\r'));
+      const t0 = performance.now();
+      while (performance.now() - t0 < 1000) {
+        await sleep(2);
+        for (const ln of rx.split(/\r?\n/)) {
+          const m = FRAM_LINE.exec(ln);
+          if (m && parseInt(m[1], 16) === addr && !/bus error/.test(m[3]))
+            return m[2].trim().split(' ').map(x => parseInt(x, 16));
+        }
+      }
+    }
+    throw new Error('sin respuesta para 0x' + addr.toString(16) + (addr === 0 ? ': ¿es el puerto de la consola? Elige «Cooee SDR log and console»' : ''));
+  }
+  async function pass(k) {
+    const d = new Uint8Array(FRAM_MAX);
+    for (let a = 0; a < FRAM_MAX; a += FRAM_BLOCK) {
+      d.set(await block(a), a);
+      if (a % 0x400 === 0) { $('prog-fram').value = (k * FRAM_MAX + a) * 50 / FRAM_MAX; status('Leyendo la FRAM: lectura ' + (k + 1) + ' de 2, 0x' + a.toString(16)); }
+    }
+    return d;
+  }
+  try {
+    await sleep(300);
+    const p1 = await pass(0), p2 = await pass(1);
+    for (let i = 0; i < FRAM_MAX; i++)
+      if (p1[i] !== p2[i]) throw new Error('las dos lecturas no coinciden en 0x' + i.toString(16) + ': repite la copia');
+    return p1;
+  } finally {
+    try { reader.cancel(); } catch (e) {}
+    await pump;
+    reader.releaseLock(); writer.releaseLock();
+    try { await port.close(); } catch (e) {}
+  }
+}
+$('b-fram').onclick = async () => {
+  if (!navigator.serial) { status('Este navegador no tiene Web Serial: usa Chrome o Edge', 'bad'); return; }
+  let port;
+  try { port = await navigator.serial.requestPort({ filters: [{ usbVendorId: COOEE_VID, usbProductId: COOEE_PID }] }); }
+  catch (e) { return; }                            /* no port chosen */
+  busy = true; buttons();
+  try {
+    log('Copia de la FRAM: leyendo 64 KB dos veces por la consola de Cooee');
+    const t0 = performance.now();
+    let d = await framCopy(port);
+    let half = true;
+    for (let i = 0; i < 0x8000 && half; i++) half = d[i] === d[i + 0x8000];
+    if (half) { d = d.slice(0, 0x8000); log('FRAM de 32 KB (la mitad alta repite la baja): se guardan 32 KB'); }
+    const used = [];
+    for (let k = 0; k < d.length; k += 0x1000) {
+      const b = d.subarray(k, k + 0x1000);
+      if (!b.every(x => x === 0xff) && !b.every(x => x === 0)) used.push('0x' + k.toString(16).padStart(4, '0'));
+    }
+    const sha = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', d)), x => x.toString(16).padStart(2, '0')).join('');
+    log('Leída y comprobada en ' + ((performance.now() - t0) / 1000).toFixed(0) + ' s; bloques de 4 KB con datos: ' + (used.join(' ') || 'ninguno'));
+    log('SHA-256 ' + sha);
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([d], { type: 'application/octet-stream' }));
+    const t = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '');
+    a.download = 'malahit-fram-' + t + '.bin';
+    a.click();
+    URL.revokeObjectURL(a.href);
+    $('prog-fram').value = 100;
+    status('Copia de la FRAM guardada (' + a.download + ', ' + d.length / 1024 + ' KB)', 'ok');
+    log('Guardada: ' + a.download, 'ok');
+  } catch (e) {
+    log('Error: ' + e.message, 'bad'); status('Error en la copia de la FRAM: ' + e.message, 'bad');
   }
   busy = false; buttons();
 };
