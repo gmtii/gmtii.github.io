@@ -285,7 +285,7 @@
     <tr><td><kbd>2</kbd> / <kbd>3</kbd></td><td>FM: subtono CTCSS anterior / siguiente. TETRA: <kbd>2</kbd> tonos, <kbd>3</kbd> Late calls</td></tr>
     <tr><td><kbd>4</kbd></td><td>FM: ancho de banda 12,5 / 25 kHz. AM: filtro 12,5 / 6,25 kHz <span class="new">NUEVO</span>. TETRA: Encrypted (Mute / Play)</td></tr>
     <tr><td><kbd>5</kbd></td><td>Cambiar de modo: FM, M17, TETRA, DMR, NXDN, AM, ACARS, AIS</td></tr>
-    <tr><td><kbd>6</kbd></td><td>Potencia: 1 W, 2,5 W, 5 W</td></tr>
+    <tr><td><kbd>6</kbd></td><td>Potencia: 1 W, 2,5 W, 5 W (ver <a href="#potencia">abajo</a>)</td></tr>
     <tr><td><kbd>7</kbd> / <kbd>8</kbd></td><td>Paso de frecuencia menor / mayor</td></tr>
     <tr><td><kbd>9</kbd></td><td>Bloquear / desbloquear el teclado (<code>Lck</code>)</td></tr>
     <tr><td><kbd>▲</kbd> / <kbd>▼</kbd></td><td>Subir / bajar el squelch</td></tr>
@@ -295,6 +295,19 @@
     <tr><td><kbd>ENTER</kbd></td><td>Tema de pantalla siguiente (ver <a href="#temas">Temas</a>)</td></tr>
   </table></div>
   <p>En TETRA, las opciones de <kbd>1</kbd>–<kbd>4</kbd> salen en blanco si están activas y en gris si no.</p>
+
+  <h3 id="potencia">Potencia de transmisión <span class="new">NUEVO</span></h3>
+  <p>Cada banda tiene ahora su propia curva de potencia. Antes una sola fórmula servía para las dos y daba una potencia muy distinta de la elegida: en UHF, 1 W y 2,5 W apenas salían de la antena, y en VHF los 5 W eran casi 7 W.</p>
+  <div class="table-wrap"><table>
+    <tr><th>Nivel</th><th>VHF antes</th><th>VHF ahora</th><th>UHF antes</th><th>UHF ahora</th></tr>
+    <tr><td>1 W</td><td>algo menos de 2,2 W</td><td>1 W (estimado)</td><td>casi nada</td><td>1 W</td></tr>
+    <tr><td>2,5 W</td><td>~5 W</td><td>2,5 W</td><td>menos de 0,1 W</td><td>2,5 W</td></tr>
+    <tr><td>5 W</td><td>~6,7 W</td><td>5 W</td><td>5,2 W</td><td>5 W</td></tr>
+  </table></div>
+  <p>Las curvas salen de medidas con vatímetro y carga artificial en una radio, hechas por el firmware Super62 (<a href="https://github.com/jkzh0u/Super62/issues/6">issue #6</a>). Otra unidad puede variar algo; el 1 W de VHF es una estimación, porque no se midió por debajo de 2,2 W. No se corrige por la tensión de la batería.</p>
+
+  <h3>Subtonos CTCSS por encima de 208 Hz <span class="new">NUEVO</span></h3>
+  <p>Corregido: los subtonos de 210,7 a 254,1 Hz se calculaban mal, tanto al transmitir como en el squelch de recepción, y no abrían con otras radios. Los de 208 Hz o menos ya estaban bien.</p>
 </section>
 
 <section id="modos">
