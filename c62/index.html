@@ -210,7 +210,7 @@
 <body>
 <header class="top">
   <h1>Retevis C62 con OpenRTX — manual de uso</h1>
-  <p>Teclas, modos, memorias y ajustes del firmware de la rama <code>c62/dmr</code>, 11 de diciembre de 2026. Lo nuevo desde la versión anterior del manual va marcado.</p>
+  <p>Teclas, modos, memorias y ajustes del firmware de la rama <code>c62/dmr</code>, 25 de diciembre de 2026. Lo nuevo desde la versión anterior del manual va marcado.</p>
 </header>
 
 <div class="layout">
@@ -374,7 +374,7 @@
     <tr><td>4 Radios</td><td>Radios oídos, último grupo, actividad y posición</td><td><kbd>▲</kbd> <kbd>▼</kbd></td></tr>
     <tr><td>5 Llamadas</td><td>Llamadas oídas: destino, quién habla, duración, cifrado</td><td><kbd>#</kbd> activar / desactivar <b>Late calls</b></td></tr>
     <tr><td>6 Diagnóstico</td><td>Sincronismo, error de fase, AFC, celda, última llamada y tráfico, qué no se reprodujo y por qué</td><td>—</td></tr>
-    <tr><td>7 Vecinas</td><td>Celdas vecinas anunciadas, o el resultado del escaneo</td><td><kbd>#</kbd> escanear (al soltar); <kbd>#</kbd> mantenida roaming on/off; <kbd>ENTER</kbd> sintonizar la elegida; <kbd>ESC</kbd> parar</td></tr>
+    <tr><td>7 Vecinas</td><td>Celdas vecinas anunciadas, o el resultado del escaneo</td><td><kbd>#</kbd> escanear (al soltar); <kbd>#</kbd> mantenida roaming on/off; <kbd>ENTER</kbd> sintonizar la elegida, o sin lista <a href="#hunt">buscar celdas</a> <span class="new">NUEVO</span> (mantenido, en todas las bandas); <kbd>ESC</kbd> parar o borrar la lista</td></tr>
     <tr><td>8 Símbolos <span class="new">NUEVO</span></td><td>Constelación clásica en cuadrantes: los cambios de fase de cada símbolo, en verde con sincronía y en naranja sin ella, sobre los cuatro puntos ideales (cuadrados amarillos); a la derecha, sincronía, error de fase y desviación de portadora</td><td>—</td></tr>
     <tr><td>9 Mapa</td><td>Radios con posición en el <a href="#radar">radar</a>, centrado en la elegida</td><td><kbd>▲</kbd> <kbd>▼</kbd> elegir; <kbd>#</kbd> alcance</td></tr>
   </table></div>
@@ -398,6 +398,22 @@
   </table></div>
   <p>El modo se guarda al apagar.</p>
 
+  <h3 id="hunt">Búsqueda de celdas (Hunt) <span class="new">NUEVO</span></h3>
+  <p>Encuentra celdas en frecuencias de las que la radio no sabe nada, como al encenderla en otra zona, donde no se oye ni el canal ni ninguna celda de la tabla del roaming. Se lanza desde la página <b>7 Vecinas</b>, cuando no hay ninguna lista en pantalla:</p>
+  <div class="table-wrap"><table>
+    <tr><th>Tecla</th><th>Busca</th><th>Barrido</th></tr>
+    <tr><td><kbd>ENTER</kbd></td><td>Alrededor de la frecuencia: ±5 MHz por defecto (<b>Hunt span</b>: ±2, ±5 o ±10 MHz)</td><td>Unos 4 s con ±5 MHz</td></tr>
+    <tr><td><kbd>ENTER</kbd> mantenido</td><td>En las tres bandas TETRA que recibe la radio: 380–400, 410–430 y 450–470 MHz</td><td>Unos 25 s</td></tr>
+  </table></div>
+  <p>Primero mide la señal cada 25 kHz (<code>Hunt 40%</code> con una barra). Se queda con hasta 12 picos de al menos -100 dBm y 6 dB por encima de la media, y afina cada uno en la rejilla de 6,25 kHz en la que van las portadoras TETRA. Después visita esas portadoras como el escaneo de <kbd>#</kbd> (<code>~ 422.6875</code>): sincronismo, red (MCC-MNC) y error de fase. <kbd>ENTER</kbd> o <kbd>ESC</kbd> paran la búsqueda.</p>
+  <ul>
+    <li><b>Alrededor de la frecuencia</b>: al terminar, el VFO salta a la celda más fuerte que sincroniza, con preferencia por la red del roaming si la encuentra.</li>
+    <li><b>En todas las bandas</b>: el VFO no se mueve; eliges tú.</li>
+  </ul>
+  <p>La lista (<code>Hunt 5</code>, las celdas sincronizadas en verde) se queda en la página 7 hasta que pulsas <kbd>ESC</kbd>, aunque cambie la frecuencia o el roaming escanee su tabla. <kbd>▲</kbd> <kbd>▼</kbd> eligen una celda y <kbd>ENTER</kbd> la sintoniza; <kbd>#</kbd> la borra y hace un escaneo normal.</p>
+  <p><b>Automática</b>: con <b>Hunt</b> en <code>Auto</code> (por defecto) y el roaming activo, si en 15 s no encuentra ninguna celda de la tabla, la radio busca sola alrededor de la frecuencia, como mucho una vez por minuto. Con <code>Manual</code> sólo busca cuando se lo pides. Mientras busca no hay recepción.</p>
+  <p>Viene del firmware Super62 de jkzh0u (<a href="https://github.com/jkzh0u/Super62/commit/805787cacb36021adc337d8bda9c33f0aadf5c0f">805787ca</a>); aquí las portadoras las prueba el escaneo de sitio.</p>
+
   <h3>Uplink</h3>
   <p>En la página 1, <kbd>ENTER</kbd> pasa a escuchar lo que los terminales transmiten a la celda: establecimientos, peticiones para hablar, SDS y voz en claro. La barra superior muestra <code>UL</code>. Otra pulsación vuelve al enlace descendente. <b>UL demod</b> elige el demodulador del uplink (<code>Burst</code>, por defecto, o <code>Track</code>).</p>
 
@@ -406,6 +422,8 @@
     <tr><th>Opción</th><th>Qué hace</th><th>Al encender</th></tr>
     <tr><td>Roaming</td><td>Roaming entre celdas de la red (arriba)</td><td>Se guarda</td></tr>
     <tr><td>Roam mode <span class="new">NUEVO</span></td><td><code>On loss</code> / <code>Early</code>: cambiar de celda al perderla o antes (arriba)</td><td>Se guarda (On loss)</td></tr>
+    <tr><td>Hunt <span class="new">NUEVO</span></td><td><code>Auto</code> / <code>Manual</code>: <a href="#hunt">buscar celdas</a> sola cuando el roaming no encuentra ninguna</td><td>Se guarda (Auto)</td></tr>
+    <tr><td>Hunt span <span class="new">NUEVO</span></td><td>Margen de la búsqueda alrededor de la frecuencia: ±2, ±5 o ±10 MHz</td><td>Se guarda (±5 MHz)</td></tr>
     <tr><td>AFC</td><td>Corrección automática de frecuencia: ajusta la sintonía fina hasta centrar la portadora; converge en unos 20 s</td><td>Se guarda (On)</td></tr>
     <tr><td>Late calls</td><td>Reproduce también llamadas cuyo establecimiento no se oyó, si su voz pasa el CRC</td><td>Off</td></tr>
     <tr><td>Encrypted</td><td><code>Mute</code> / <code>Play</code>: reproducir también las cifradas y las de cifrado desconocido</td><td>Mute</td></tr>
@@ -553,7 +571,7 @@
     <tr><td>Radio</td><td>Offset y Direction (desplazamiento de TX), Step (paso de frecuencia), Boot PIN (<a href="#pin">código de arranque</a>), TX inhibit (no transmitir nunca), Locator (QTH propio, 4 o 6 caracteres)</td></tr>
     <tr><td>M17</td><td>Callsign, Meta Txt, CAN, CAN RX Check</td></tr>
     <tr><td>DMR</td><td>Datos de transmisión DMR (sólo si el firmware la lleva; ver <a href="#dmr">DMR</a>)</td></tr>
-    <tr><td>TETRA</td><td>Roaming, Roam mode, AFC, Late calls, Encrypted, Tones, LIP requests, Group filter, Group priority, UL demod (ver <a href="#tetra">TETRA</a>)</td></tr>
+    <tr><td>TETRA</td><td>Roaming, Roam mode, Hunt, Hunt span, AFC, Late calls, Encrypted, Tones, LIP requests, Group filter, Group priority, UL demod (ver <a href="#tetra">TETRA</a>)</td></tr>
     <tr><td>FM</td><td>CTCSS Tone, CTCSS En.</td></tr>
     <tr><td>Accessibility</td><td>Macro Latch, Voice (avisos de voz), Phonetic</td></tr>
     <tr><td>Default Settings</td><td>Volver a los valores de fábrica de ajustes y VFO</td></tr>
@@ -588,7 +606,7 @@
   <div class="note"><p><b>Corregido</b> <span class="new">NUEVO</span>: en firmwares recientes, al llenarse la zona de ajustes, éstos dejaban de guardarse (la memoria emulada admitía 8 registros y la radio usa más). Con el firmware nuevo se vuelven a guardar; lo cambiado mientras fallaba hay que ajustarlo otra vez. Lo guardado antes del fallo se conserva.</p></div>
   <div class="table-wrap"><table>
     <tr><th>Se guarda</th><th>No se guarda (vuelve a su valor al encender)</th></tr>
-    <tr><td>Ajustes de Settings (tema y brillo del tema Night incluidos), VFO, memorias, ajustes DMR, roaming y su modo, AFC y su corrección aprendida, tonos, LIP requests, filtro y prioridad de grupos TETRA, locator, código de arranque, luz del teclado, el mapa del radar y los nombres TETRA (cada uno en su propia zona de la flash)</td><td>Grupos TETRA seleccionados y excluidos, Late calls (Off), Encrypted (Mute), emisora de la radio FM, canales NEXEDGE aprendidos, mensajes y estaciones recibidos</td></tr>
+    <tr><td>Ajustes de Settings (tema y brillo del tema Night incluidos), VFO, memorias, ajustes DMR, roaming y su modo, la búsqueda de celdas (Hunt y su margen), AFC y su corrección aprendida, tonos, LIP requests, filtro y prioridad de grupos TETRA, locator, código de arranque, luz del teclado, el mapa del radar y los nombres TETRA (cada uno en su propia zona de la flash)</td><td>Grupos TETRA seleccionados y excluidos, Late calls (Off), Encrypted (Mute), emisora de la radio FM, canales NEXEDGE aprendidos, mensajes y estaciones recibidos</td></tr>
   </table></div>
 </section>
 
